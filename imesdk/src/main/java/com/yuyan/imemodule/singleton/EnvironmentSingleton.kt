@@ -1,6 +1,8 @@
 package com.yuyan.imemodule.singleton
 
 import android.content.Context
+import android.os.Build
+import android.view.WindowManager
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.data.theme.ThemeManager.prefs
 import com.yuyan.imemodule.prefs.AppPrefs
@@ -60,14 +62,24 @@ class EnvironmentSingleton private constructor() {
     fun initData(context: Context = Launcher.instance.context) {
         val resources = context.resources
         val dm = resources.displayMetrics
-        mScreenWidth = dm.widthPixels
-        mScreenHeight = dm.heightPixels
-        isLandscape = mScreenHeight <= mScreenWidth
+        var screenWidth = dm.widthPixels
+        var screenHeight = dm.heightPixels
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = context.getSystemService(WindowManager::class.java)
+            val current = wm?.currentWindowMetrics?.bounds
+            if (current != null && current.width() > 0 && current.height() > 0) {
+                screenWidth = current.width()
+                screenHeight = current.height()
+            }
+        }
+        mScreenWidth = screenWidth
+        mScreenHeight = screenHeight
+        isLandscape = screenHeight <= screenWidth
         var screenWidthVertical = mScreenWidth
         keyboardScreenHeight = mScreenHeight
         if (keyboardModeFloat) {
-            screenWidthVertical = (min(dm.widthPixels, dm.heightPixels) * 3f / 4).toInt()
-            keyboardScreenHeight = (max(dm.widthPixels, dm.heightPixels) * 3f / 4).toInt()
+            screenWidthVertical = (min(screenWidth, screenHeight) * 3f / 4).toInt()
+            keyboardScreenHeight = (max(screenWidth, screenHeight) * 3f / 4).toInt()
         }
         val oneHandedMod = AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
         // 键盘占位宽度（用于单手模式），值是相对于竖屏宽度，横屏高度。
@@ -84,8 +96,9 @@ class EnvironmentSingleton private constructor() {
 
     /**
      * 按比例更新键盘高度/宽度/水平偏移并重新计算派生尺寸，persist 为 true 时写入偏好。
+     * persistLandscape 为拖动开始时锁存的方向，避免抬手时方向已变导致写错偏好桶。
      */
-    fun updateGeometry(heightRatio: Float = keyboardHeightRatio, widthRatio: Float = keyboardWidthRatio, offsetRatio: Float = keyboardOffsetXRatio, persist: Boolean = false) {
+    fun updateGeometry(heightRatio: Float = keyboardHeightRatio, widthRatio: Float = keyboardWidthRatio, offsetRatio: Float = keyboardOffsetXRatio, persist: Boolean = false, persistLandscape: Boolean? = null) {
         keyboardHeightRatio = heightRatio.coerceIn(if (isLandscape) 0.25f else 0.18f, if (isLandscape) 0.75f else 0.48f)
         val minWidth = keyboardMinWidthRatio
         keyboardWidthRatio = widthRatio.coerceIn(minWidth, 1f)
@@ -110,17 +123,21 @@ class EnvironmentSingleton private constructor() {
         inputAreaHeight = skbHeight + heightForCandidatesArea
         keyboardOffsetX = (keyboardOffsetXRatio * maxHorizontalOffset).toInt()
         if (persist) {
-            (if (isLandscape) AppPrefs.getInstance().internal.keyboardHeightRatioLandscape
-            else AppPrefs.getInstance().internal.keyboardHeightRatio).setValue(keyboardHeightRatio)
-            widthRatioPref().setValue(keyboardWidthRatio)
-            offsetRatioPref().setValue(keyboardOffsetXRatio)
+            val internal = AppPrefs.getInstance().internal
+            val targetLandscape = persistLandscape ?: isLandscape
+            val heightPref = if (targetLandscape) internal.keyboardHeightRatioLandscape else internal.keyboardHeightRatio
+            val widthPref = widthRatioPref(targetLandscape)
+            val offsetPref = offsetRatioPref(targetLandscape)
+            heightPref.setValue(keyboardHeightRatio)
+            widthPref.setValue(keyboardWidthRatio)
+            offsetPref.setValue(keyboardOffsetXRatio)
         }
     }
 
     fun resetGeometry() {
         val internal = AppPrefs.getInstance().internal
         (if (isLandscape) internal.keyboardHeightRatioLandscape else internal.keyboardHeightRatio)
-            .setValue(if (isLandscape) 0.5f else 0.3f)
+            .setValue(if (isLandscape) AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE else AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)
         widthRatioPref().setValue(if (isLandscape && !keyboardModeFloat) 0.7f else 1f)
         offsetRatioPref().setValue(0f)
         internal.keyboardBottomPaddingFloat.setValue(DevicesUtils.dip2px(100))
@@ -132,17 +149,22 @@ class EnvironmentSingleton private constructor() {
         initData()
     }
 
-    private fun widthRatioPref() = AppPrefs.getInstance().internal.let {
+    private fun isFloatMode(landscape: Boolean) = AppPrefs.getInstance().internal.let {
+        if (landscape) it.keyboardModeFloatLandscape.getValue() else it.keyboardModeFloat.getValue()
+    }
+
+    private fun widthRatioPref(landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
+        val float = isFloatMode(landscape)
         when {
-            keyboardModeFloat && isLandscape -> it.keyboardWidthRatioLandscapeFloat
-            keyboardModeFloat -> it.keyboardWidthRatioFloat
-            isLandscape -> it.keyboardWidthRatioLandscape
+            float && landscape -> it.keyboardWidthRatioLandscapeFloat
+            float -> it.keyboardWidthRatioFloat
+            landscape -> it.keyboardWidthRatioLandscape
             else -> it.keyboardWidthRatio
         }
     }
 
-    private fun offsetRatioPref() = AppPrefs.getInstance().internal.let {
-        if (isLandscape) it.keyboardOffsetXRatioLandscape else it.keyboardOffsetXRatio
+    private fun offsetRatioPref(landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
+        if (landscape) it.keyboardOffsetXRatioLandscape else it.keyboardOffsetXRatio
     }
 
     val keyboardHeightBasePx: Int
@@ -166,7 +188,7 @@ class EnvironmentSingleton private constructor() {
         get() = keyboardWidthRatio
 
     var keyboardModeFloat:Boolean  // 悬浮键盘模式
-        get() = if (isLandscape)AppPrefs.getInstance().internal.keyboardModeFloatLandscape.getValue() else AppPrefs.getInstance().internal.keyboardModeFloat.getValue()
+        get() = isFloatMode(isLandscape)
         set(isFloatMode) {
             if(isLandscape) AppPrefs.getInstance().internal.keyboardModeFloatLandscape.setValue(isFloatMode)
             else AppPrefs.getInstance().internal.keyboardModeFloat.setValue(isFloatMode)

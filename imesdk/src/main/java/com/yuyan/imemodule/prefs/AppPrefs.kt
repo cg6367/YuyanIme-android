@@ -31,8 +31,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val inputMethodPinyinMode = int("input_method_pinyin_mode", InputModeSwitcher.MODE_T9_CHINESE)  // 保存中文输入法类型
         val dataDictVersion = int("rime_dict_data_version", 0)  //缓存rime词库版本号,用于校验是否覆盖词库文件
         val hwModelVersion = int("handwriting_model_version", 0)  //缓存手写模型版本号,用于校验是否重写落盘模型
-        val keyboardHeightRatio = float("keyboard_height_ratio", 0.3f)     //键盘高度比例
-        val keyboardHeightRatioLandscape = float("keyboard_height_ratio_landscape", 0.5f)     //键盘高度比例:横屏
+        val keyboardHeightRatio = float("keyboard_height_ratio", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)     //键盘高度比例
+        val keyboardHeightRatioLandscape = float("keyboard_height_ratio_landscape", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE)     //键盘高度比例:横屏
         val keyboardWidthRatio = float("keyboard_width_ratio", 1f)     //键盘宽度比例
         val keyboardWidthRatioLandscape = float("keyboard_width_ratio_landscape", 0.7f)     //键盘宽度比例:横屏
         val keyboardWidthRatioFloat = float("keyboard_width_ratio_float", 1f)     //悬浮模式键盘宽度比例
@@ -52,7 +52,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val fullDisplayKeyModeLeft = string("full_display_key_mode_left", FullDisplayKeyMode.SwitchIme.name)     //全面屏键盘优化:左键盘
         val fullDisplayKeyModeRight = string("full_display_key_mode_right", FullDisplayKeyMode.Clipboard.name)     //全面屏键盘优化：右键盘
         val fullDisplayCenterMode = string("full_display_center_mode", FullDisplayCenterMode.MoveCursor.name)     //全面屏键盘优化：中间区域
-        val fullDisplayBarHeightRatio = float("full_display_bar_height_ratio", 0.25f)     //全面屏键盘优化：优化条高度比例
+        val fullDisplayBarHeightRatio = float("full_display_bar_height_ratio", 0.2f)     //全面屏键盘优化：优化条高度比例
 
         val keyPressSoundEnable = bool("key_press_sound_enable", true)     //按键音效开关
         val keyPressSoundLevel = int("key_press_sound_level", 50)     //按键音量 0-100
@@ -376,6 +376,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         }
     }
     companion object {
+        const val DEFAULT_KEYBOARD_HEIGHT_RATIO = 0.25f
+        const val DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE = 0.45f
         private var instance: AppPrefs? = null
 
         private const val candidateTextSizeMigrated = "candidate_text_size_migrated_v2"

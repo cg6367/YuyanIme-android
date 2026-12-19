@@ -137,9 +137,35 @@ class ImeService : InputMethodService() {
     }
 
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
-        applyFloatingWindowLayout()
+        val env = EnvironmentSingleton.instance
+        val configOrientation = resources.configuration.orientation
+        val configLandscape = orientationToLandscape(configOrientation)
+        if (configLandscape != null && configLandscape != env.isLandscape) {
+            reinitKeyboardGeometry(resources.configuration)
+        } else {
+            applyFloatingWindowLayout()
+        }
         if (::mInputView.isInitialized) mInputView.onStartInputView(editorInfo, restarting)
         super.onStartInputView(editorInfo, restarting)
+    }
+
+    private fun orientationToLandscape(orientation: Int): Boolean? = when (orientation) {
+        Configuration.ORIENTATION_LANDSCAPE -> true
+        Configuration.ORIENTATION_PORTRAIT -> false
+        else -> null
+    }
+
+    private fun reinitKeyboardGeometry(config: Configuration) {
+        EnvironmentSingleton.instance.initData(baseContext)
+        resetKeyboardsAfterGeometryChange(config)
+    }
+
+    private fun resetKeyboardsAfterGeometryChange(config: Configuration) {
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+        KeyboardManager.instance.clearKeyboard()
+        KeyboardManager.instance.switchKeyboard()
+        if (::mInputView.isInitialized) mInputView.setConfiguration(config)
+        applyFloatingWindowLayout()
     }
 
     override fun onFinishInput() {
@@ -165,14 +191,19 @@ class ImeService : InputMethodService() {
         handleHardwareKeyboard(newConfig)
         updateCandidatesViewShown(isHardwareKeyboard)
         updateInputViewShown()
+        val targetLandscape = orientationToLandscape(newConfig.orientation)
         CoroutineScope(Dispatchers.Main).launch {
-            delay(200) // 延时，解决获取屏幕尺寸不准确
-            EnvironmentSingleton.instance.initData(baseContext)
-            KeyboardLoaderUtil.instance.clearKeyboardMap()
-            KeyboardManager.instance.clearKeyboard()
-            KeyboardManager.instance.switchKeyboard()
-            if (::mInputView.isInitialized) mInputView.setConfiguration(newConfig)
-            applyFloatingWindowLayout()
+            if (targetLandscape == null) {
+                delay(200)
+                reinitKeyboardGeometry(newConfig)
+                return@launch
+            }
+            for (i in 0 until 8) {
+                EnvironmentSingleton.instance.initData(baseContext)
+                if (EnvironmentSingleton.instance.isLandscape == targetLandscape) break
+                if (i < 7) delay(50)
+            }
+            resetKeyboardsAfterGeometryChange(newConfig)
         }
         onSystemDarkModeChange(newConfig.isDarkMode())
     }
@@ -300,6 +331,11 @@ class ImeService : InputMethodService() {
     }
 
     override fun onWindowShown() {
+        val env = EnvironmentSingleton.instance
+        val configLandscape = orientationToLandscape(resources.configuration.orientation)
+        if (configLandscape != null && configLandscape != env.isLandscape) {
+            reinitKeyboardGeometry(resources.configuration)
+        }
         if (::mInputView.isInitialized) mInputView.onWindowShown()
         super.onWindowShown()
     }

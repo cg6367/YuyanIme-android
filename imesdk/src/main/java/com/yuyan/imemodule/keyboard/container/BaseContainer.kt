@@ -38,6 +38,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
     private var dragStartOffsetRatio = 0f
     private var dragStartRight = 0
     private var dragStartBottom = 0
+    private var dragLandscape = false
 
     fun bindHost(inputView: InputView) {
         if (::inputView.isInitialized && this.inputView === inputView) return
@@ -112,6 +113,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
             MotionEvent.ACTION_DOWN -> {
                 dragStartY = event.rawY
                 dragStartRatio = env.keyBoardHeightRatio
+                dragLandscape = env.isLandscape
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = event.rawY - dragStartY
@@ -122,7 +124,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                env.updateGeometry(persist = true)
+                env.updateGeometry(persist = true, persistLandscape = dragLandscape)
                 inputView.updateTheme()
             }
         }
@@ -136,6 +138,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
                 dragStartX = event.rawX
                 dragStartWidth = env.skbWidth.toFloat()
                 dragStartOffsetRatio = env.keyboardOffsetRatio
+                dragLandscape = env.isLandscape
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - dragStartX
@@ -162,7 +165,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                env.updateGeometry(persist = true)
+                env.updateGeometry(persist = true, persistLandscape = dragLandscape)
                 inputView.updateTheme()
             }
         }
@@ -178,6 +181,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
                 dragStartRatio = env.keyboardOffsetRatio
                 dragStartRight = if (env.keyboardModeFloat) inputView.rightPadding else 0
                 dragStartBottom = if (env.keyboardModeFloat) inputView.bottomPadding else inputView.mSkbRoot.bottomPadding
+                dragLandscape = env.isLandscape
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - dragStartX
@@ -204,7 +208,7 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
                     mBottomPaddingKey.setValue(inputView.bottomPadding)
                 } else {
                     mBottomPaddingKey.setValue(inputView.mSkbRoot.bottomPadding)
-                    env.updateGeometry(persist = true)
+                    env.updateGeometry(persist = true, persistLandscape = dragLandscape)
                 }
             }
         }
