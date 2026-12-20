@@ -26,9 +26,7 @@ import com.yuyan.imemodule.data.flower.FlowerTypefaceState
 import com.yuyan.imemodule.data.menuSkbFunsPreset
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.entity.SkbFunItem
-import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
-import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.service.DictDecoder
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
@@ -146,9 +144,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 }
             }
         }
-        val oneHandedModSwitch = AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
-        val oneHandedMod = AppPrefs.getInstance().keyboardSetting.oneHandedMod.getValue()
-        if (oneHandedModSwitch && oneHandedMod == KeyboardOneHandedMod.LEFT) {
+        if (instance.isOneHandedEnabled && instance.keyboardOffsetRatio < 0f) {
             candidatesData.addView(mRightArrowBtn)
             candidatesData.addView(mRVCandidates, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, candidatesHeight, 1f))
         } else {

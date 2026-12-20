@@ -16,7 +16,6 @@ import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayCenterMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
 import com.yuyan.imemodule.prefs.behavior.HalfWidthSymbolsMode
-import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.PrivacyMode
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.view.preference.ManagedPreference
@@ -47,6 +46,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val keyboardRightPaddingLandscapeFloat = int("keyboard_padding_right_landscape", DevicesUtils.dip2px(20))     //横屏悬浮模式右边距
         val keyboardBottomPadding = int("keyboard_padding_bottom_normal", DevicesUtils.dip2px(0))     //竖屏非悬浮底边距
         val keyboardRightPadding = int("keyboard_padding_right_normal", DevicesUtils.dip2px(0))     //竖屏非悬浮右边距
+        val oneHandedModEnable = bool("keyboard_one_handed_mod_enable", false)     //单手模式开关
+        val keyboardHeightRatioOneHanded = float("keyboard_height_ratio_one_handed", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)     //单手键盘高度比例
+        val keyboardHeightRatioOneHandedLandscape = float("keyboard_height_ratio_one_handed_landscape", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE)     //单手键盘高度比例:横屏
+        val keyboardWidthRatioOneHanded = float("keyboard_width_ratio_one_handed", AppPrefs.ONE_HANDED_DEFAULT_WIDTH_RATIO)     //单手键盘宽度比例
+        val keyboardWidthRatioOneHandedLandscape = float("keyboard_width_ratio_one_handed_landscape", AppPrefs.ONE_HANDED_DEFAULT_WIDTH_RATIO)     //单手键盘宽度比例:横屏
+        val keyboardOffsetXRatioOneHanded = float("keyboard_offset_x_ratio_one_handed", 1f)     //单手键盘水平偏移（默认右手）
+        val keyboardOffsetXRatioOneHandedLandscape = float("keyboard_offset_x_ratio_one_handed_landscape", 1f)     //单手键盘水平偏移:横屏
         val clipboardSuggestShownTime = long("clipboard_suggest_shown_time", 0)     //剪切板联想已展示内容的复制时间水位
         val fullDisplayKeyboardEnable = bool("full_display_keyboard_enable", true)     //全面屏键盘优化
         val fullDisplayKeyModeLeft = string("full_display_key_mode_left", FullDisplayKeyMode.SwitchIme.name)     //全面屏键盘优化:左键盘
@@ -181,25 +187,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         // 锁定英语键盘:锁定后，切换到英语键盘，下次弹出键盘使用英语模式
         val keyboardLockEnglish = switch(R.string.keyboard_menu_lock_english, "keyboard_menu_lock_english_enable", false)
-
-        val oneHandedModSwitch = switch(R.string.keyboard_one_handed_mod, "keyboard_one_handed_mod_enable", false)
-
-        val oneHandedMod = list(
-            R.string.keyboard_one_handed_mod,
-            "keyboard_one_handed_mod",
-            KeyboardOneHandedMod.LEFT,
-            KeyboardOneHandedMod,
-            listOf(
-                KeyboardOneHandedMod.LEFT,
-                KeyboardOneHandedMod.RIGHT
-            ),
-            listOf(
-                R.string.keyboard_one_handed_mod_left,
-                R.string.keyboard_one_handed_mod_right
-            )
-        ) {
-            oneHandedModSwitch.getValue()
-        }
 
         val halfWidthSymbolsMode = list(
             R.string.half_width_symbols_tips,
@@ -378,6 +365,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
     companion object {
         const val DEFAULT_KEYBOARD_HEIGHT_RATIO = 0.25f
         const val DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE = 0.45f
+        const val ONE_HANDED_DEFAULT_WIDTH_RATIO = 0.8f
         private var instance: AppPrefs? = null
 
         private const val candidateTextSizeMigrated = "candidate_text_size_migrated_v2"

@@ -119,7 +119,7 @@ class MenuAdapter (context: Context?, val data: MutableList<SkbFunItem>) : Recyc
             SkbMenuMode.SymbolShow -> ThemeManager.prefs.keyboardSymbol.getValue()
             SkbMenuMode.Mnemonic -> AppPrefs.getInstance().keyboardSetting.keyboardMnemonic.getValue()
             SkbMenuMode.EmojiInput -> AppPrefs.getInstance().input.emojiInput.getValue()
-            SkbMenuMode.OneHanded -> AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
+            SkbMenuMode.OneHanded -> AppPrefs.getInstance().internal.oneHandedModEnable.getValue()
             SkbMenuMode.FlowerTypeface -> FlowerTypefaceState.isEnabled()
             SkbMenuMode.FloatKeyboard -> EnvironmentSingleton.instance.keyboardModeFloat
             // Keyboard Menu

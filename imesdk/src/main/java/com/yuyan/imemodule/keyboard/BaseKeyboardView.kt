@@ -116,6 +116,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 result = onModifiedTouchEvent(me)
                 val keyIndex = getTouchKeyIndices(x.toInt(), y.toInt())
                 if (keyIndex != null) {
+                    mService?.collapseOneHandedControls()
                     InputFeedbacks.clickFeedback(this, keyIndex.code)
                 }
                 showPreview(keyIndex)
@@ -129,6 +130,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 edgeCursorMover.cancel()
                 val keyIndex = getTouchKeyIndices(x.toInt(), y.toInt())
                 if (keyIndex != null) {
+                    mService?.collapseOneHandedControls()
                     InputFeedbacks.clickFeedback(this, keyIndex.code)
                 }
                 result = true

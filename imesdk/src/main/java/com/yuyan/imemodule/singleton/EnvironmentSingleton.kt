@@ -29,8 +29,6 @@ class EnvironmentSingleton private constructor() {
         private set
     var skbHeight = 0 // 键盘按键区高度
         private set
-    var holderWidth = 0 // 单手模式下键盘占位区域宽度
-        private set
     var heightForCandidatesArea = 0 // 候选词区域的高度
     var heightForcomposing = 0 // 候选词拼音区域的高度
     var heightForCandidates = 0 // 候选词区域的高度
@@ -49,7 +47,7 @@ class EnvironmentSingleton private constructor() {
     private var keyboardHeightRatio = 0f
     private var keyboardWidthRatio = 0f
     private var keyboardOffsetXRatio = 0f
-    var keyboardAvailableWidth = 0 // 键盘可用于布局的宽度（已扣除单手模式占位）
+    var keyboardAvailableWidth = 0 // 键盘可用于布局的宽度
         private set
     private var keyboardScreenHeight = 0 // 计算键盘高度比例的基准尺寸
     var keyboardOffsetX = 0 // 非悬浮键盘相对居中位置的水平偏移（px）
@@ -81,14 +79,10 @@ class EnvironmentSingleton private constructor() {
             screenWidthVertical = (min(screenWidth, screenHeight) * 3f / 4).toInt()
             keyboardScreenHeight = (max(screenWidth, screenHeight) * 3f / 4).toInt()
         }
-        val oneHandedMod = AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
-        // 键盘占位宽度（用于单手模式），值是相对于竖屏宽度，横屏高度。
-        holderWidth = if (oneHandedMod) (screenWidthVertical * 0.2f).toInt() else 0
-        keyboardAvailableWidth = screenWidthVertical - holderWidth
+        keyboardAvailableWidth = screenWidthVertical
         inputAreaWidth = keyboardAvailableWidth
 
-        val internal = AppPrefs.getInstance().internal
-        keyboardHeightRatio = (if (isLandscape) internal.keyboardHeightRatioLandscape else internal.keyboardHeightRatio).getValue()
+        keyboardHeightRatio = heightRatioPref().getValue()
         keyboardWidthRatio = widthRatioPref().getValue()
         keyboardOffsetXRatio = offsetRatioPref().getValue()
         updateGeometry()
@@ -123,9 +117,8 @@ class EnvironmentSingleton private constructor() {
         inputAreaHeight = skbHeight + heightForCandidatesArea
         keyboardOffsetX = (keyboardOffsetXRatio * maxHorizontalOffset).toInt()
         if (persist) {
-            val internal = AppPrefs.getInstance().internal
             val targetLandscape = persistLandscape ?: isLandscape
-            val heightPref = if (targetLandscape) internal.keyboardHeightRatioLandscape else internal.keyboardHeightRatio
+            val heightPref = heightRatioPref(targetLandscape)
             val widthPref = widthRatioPref(targetLandscape)
             val offsetPref = offsetRatioPref(targetLandscape)
             heightPref.setValue(keyboardHeightRatio)
@@ -136,10 +129,16 @@ class EnvironmentSingleton private constructor() {
 
     fun resetGeometry() {
         val internal = AppPrefs.getInstance().internal
-        (if (isLandscape) internal.keyboardHeightRatioLandscape else internal.keyboardHeightRatio)
-            .setValue(if (isLandscape) AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE else AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)
-        widthRatioPref().setValue(if (isLandscape && !keyboardModeFloat) 0.7f else 1f)
-        offsetRatioPref().setValue(0f)
+        val oneHanded = isOneHandedProfile()
+        heightRatioPref().setValue(if (isLandscape) AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE else AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)
+        widthRatioPref().setValue(
+            when {
+                oneHanded -> AppPrefs.ONE_HANDED_DEFAULT_WIDTH_RATIO
+                isLandscape && !keyboardModeFloat -> 0.7f
+                else -> 1f
+            }
+        )
+        offsetRatioPref().setValue(if (oneHanded) 1f else 0f)
         internal.keyboardBottomPaddingFloat.setValue(DevicesUtils.dip2px(100))
         internal.keyboardBottomPaddingLandscapeFloat.setValue(DevicesUtils.dip2px(50))
         internal.keyboardRightPaddingFloat.setValue(DevicesUtils.dip2px(20))
@@ -153,9 +152,25 @@ class EnvironmentSingleton private constructor() {
         if (landscape) it.keyboardModeFloatLandscape.getValue() else it.keyboardModeFloat.getValue()
     }
 
+    private fun isOneHandedProfile(landscape: Boolean = isLandscape) =
+        AppPrefs.getInstance().internal.oneHandedModEnable.getValue() && !isFloatMode(landscape)
+
+    private fun heightRatioPref(landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
+        val oneHanded = isOneHandedProfile(landscape)
+        when {
+            oneHanded && landscape -> it.keyboardHeightRatioOneHandedLandscape
+            oneHanded -> it.keyboardHeightRatioOneHanded
+            landscape -> it.keyboardHeightRatioLandscape
+            else -> it.keyboardHeightRatio
+        }
+    }
+
     private fun widthRatioPref(landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
         val float = isFloatMode(landscape)
+        val oneHanded = isOneHandedProfile(landscape)
         when {
+            oneHanded && landscape -> it.keyboardWidthRatioOneHandedLandscape
+            oneHanded -> it.keyboardWidthRatioOneHanded
             float && landscape -> it.keyboardWidthRatioLandscapeFloat
             float -> it.keyboardWidthRatioFloat
             landscape -> it.keyboardWidthRatioLandscape
@@ -164,8 +179,27 @@ class EnvironmentSingleton private constructor() {
     }
 
     private fun offsetRatioPref(landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
-        if (landscape) it.keyboardOffsetXRatioLandscape else it.keyboardOffsetXRatio
+        val oneHanded = isOneHandedProfile(landscape)
+        when {
+            oneHanded && landscape -> it.keyboardOffsetXRatioOneHandedLandscape
+            oneHanded -> it.keyboardOffsetXRatioOneHanded
+            landscape -> it.keyboardOffsetXRatioLandscape
+            else -> it.keyboardOffsetXRatio
+        }
     }
+
+    fun keyboardBottomPaddingPref(float: Boolean = keyboardModeFloat, landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
+        if (float) if (landscape) it.keyboardBottomPaddingLandscapeFloat else it.keyboardBottomPaddingFloat
+        else it.keyboardBottomPadding
+    }
+
+    fun keyboardRightPaddingPref(float: Boolean = keyboardModeFloat, landscape: Boolean = isLandscape) = AppPrefs.getInstance().internal.let {
+        if (float) if (landscape) it.keyboardRightPaddingLandscapeFloat else it.keyboardRightPaddingFloat
+        else it.keyboardRightPadding
+    }
+
+    val isOneHandedEnabled: Boolean
+        get() = AppPrefs.getInstance().internal.oneHandedModEnable.getValue()
 
     val keyboardHeightBasePx: Int
         get() = keyboardScreenHeight
@@ -174,9 +208,14 @@ class EnvironmentSingleton private constructor() {
         get() = ((inputAreaWidth - skbWidth) / 2).coerceAtLeast(0)
 
     val keyboardMinWidthRatio: Float
-        get() = max(if (keyboardModeFloat || isLandscape) 0.5f else 0.65f,
-            DevicesUtils.dip2px(300f).toFloat() / keyboardAvailableWidth.coerceAtLeast(1)
-        ).coerceAtMost(1f)
+        get() {
+            val oneHanded = isOneHandedProfile()
+            val minRatio = if (oneHanded || keyboardModeFloat || isLandscape) 0.5f else 0.65f
+            val minWidthDp = if (oneHanded) 200f else 300f
+            return max(minRatio,
+                DevicesUtils.dip2px(minWidthDp).toFloat() / keyboardAvailableWidth.coerceAtLeast(1)
+            ).coerceAtMost(1f)
+        }
 
     val keyboardOffsetRatio: Float
         get() = keyboardOffsetXRatio
@@ -196,7 +235,7 @@ class EnvironmentSingleton private constructor() {
 
     val skbAreaHeight:Int
         get() = instance.inputAreaHeight + if(!instance.keyboardModeFloat) {
-            AppPrefs.getInstance().internal.keyboardBottomPadding.getValue() + instance.systemNavbarWindowsBottom +
+            keyboardBottomPaddingPref(float = false).getValue() + instance.systemNavbarWindowsBottom +
             if(AppPrefs.getInstance().internal.fullDisplayKeyboardEnable.getValue()) instance.heightForFullDisplayBar else 0
         } else instance.heightForKeyboardMove
 

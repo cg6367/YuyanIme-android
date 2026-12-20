@@ -107,8 +107,6 @@
     <string name="num_50">50条</string>
     <string name="default_">默认</string>
     <string name="keyboard_one_handed_mod">单手模式</string>
-    <string name="keyboard_one_handed_mod_left">左手模式</string>
-    <string name="keyboard_one_handed_mod_right">右手模式</string>
     <string name="whether_reset_switch_preference">是否要将此设置重置为默认值？</string>
     <string name="button_sound_volume">按键音量</string>
 

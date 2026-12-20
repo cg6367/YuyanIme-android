@@ -7,16 +7,13 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.scale
-import androidx.core.view.get
 import androidx.core.view.postDelayed
 import androidx.core.view.updateLayoutParams
 import com.yuyan.imemodule.R
@@ -41,7 +38,6 @@ import com.yuyan.imemodule.keyboard.target.TextTarget
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
 import com.yuyan.imemodule.prefs.InputFeedbacks
-import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.PopupMenuMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.service.DictDecoder
@@ -78,9 +74,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private val mChoiceNotifier = ChoiceNotifier()
     var mSkbRoot: RelativeLayout = LayoutInflater.from(context).inflate(R.layout.sdk_skb_container, this, false) as RelativeLayout
     var mSkbCandidatesBarView: CandidatesBar
-    private var mHoderLayoutLeft: LinearLayout
-    private var mHoderLayoutRight: LinearLayout
-    private lateinit var mOnehandHoderLayout: LinearLayout
+    private val oneHandedController: OneHandedController
     private var mLlKeyboardBottomHolder: LinearLayout
     private var mInputKeyboardContainer: RelativeLayout
     private lateinit var mRightPaddingKey: ManagedPreference.PInt
@@ -96,11 +90,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         phraseEditor = PhraseEditorPanel(this, mSkbRoot)
         addView(mSkbRoot)
         mSkbCandidatesBarView = mSkbRoot.findViewById(R.id.candidates_bar)
-        mHoderLayoutLeft = mSkbRoot.findViewById(R.id.ll_skb_holder_layout_left)
-        mHoderLayoutRight = mSkbRoot.findViewById(R.id.ll_skb_holder_layout_right)
         mInputKeyboardContainer = mSkbRoot.findViewById(R.id.ll_input_keyboard_container)
         mLlKeyboardBottomHolder = mSkbRoot.findViewById(R.id.iv_keyboard_holder)
         navbarController.bindBottomHolder(mLlKeyboardBottomHolder)
+        oneHandedController = OneHandedController(mSkbRoot) {
+            refreshKeyboardGeometry()
+            updateTheme()
+        }
         KeyboardManager.instance.setData(mSkbRoot.findViewById(R.id.skb_input_keyboard_view), this)
         PopupComponent.get().root.let { root ->
             root.parent?.let { (it as ViewGroup).removeView(root) }
@@ -122,32 +118,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         phraseEditor.syncVisibility()
         mSkbCandidatesBarView.initialize(mChoiceNotifier)
         val env = EnvironmentSingleton.instance
-        val keyboardSetting = appPrefs.keyboardSetting
-        val oneHandedModSwitch = keyboardSetting.oneHandedModSwitch.getValue()
-        val oneHandedMod = keyboardSetting.oneHandedMod.getValue()
-        if (::mOnehandHoderLayout.isInitialized) mOnehandHoderLayout.visibility = GONE
-        if (oneHandedModSwitch) {
-            mOnehandHoderLayout = if (oneHandedMod == KeyboardOneHandedMod.LEFT) mHoderLayoutRight else mHoderLayoutLeft
-            mOnehandHoderLayout.apply {
-                visibility = VISIBLE
-                get(0).setOnClickListener { onClick(it) }
-                get(1).setOnClickListener { onClick(it) }
-                (get(1) as ImageButton).setImageResource(
-                    if (oneHandedMod == KeyboardOneHandedMod.LEFT) R.drawable.ic_menu_one_hand_right else R.drawable.ic_menu_one_hand
-                )
-                layoutParams = layoutParams.apply {
-                    width = env.holderWidth
-                    height = env.skbHeight
-                }
-            }
-        }
         mLlKeyboardBottomHolder.removeAllViews()
+        mBottomPaddingKey = env.keyboardBottomPaddingPref()
+        mRightPaddingKey = env.keyboardRightPaddingPref()
         if (env.keyboardModeFloat) {
-            val isLand = env.isLandscape
-            val internal = appPrefs.internal
-            mBottomPaddingKey = if (isLand) internal.keyboardBottomPaddingLandscapeFloat else internal.keyboardBottomPaddingFloat
-            mRightPaddingKey = if (isLand) internal.keyboardRightPaddingLandscapeFloat else internal.keyboardRightPaddingFloat
-
             bottomPadding = mBottomPaddingKey.getValue()
             rightPadding = mRightPaddingKey.getValue()
             mSkbRoot.bottomPadding = 0
@@ -168,8 +142,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             bottomPadding = 0
             rightPadding = 0
-            mBottomPaddingKey = appPrefs.internal.keyboardBottomPadding
-            mRightPaddingKey = appPrefs.internal.keyboardRightPadding
             mSkbRoot.bottomPadding = mBottomPaddingKey.getValue()
             mSkbRoot.rightPadding = 0
         }
@@ -179,6 +151,14 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         updateTheme()
     }
 
+    fun updateOneHandedControls() {
+        oneHandedController.update()
+    }
+
+    fun collapseOneHandedControls() {
+        oneHandedController.collapse()
+    }
+
     fun applyKeyboardFrameGeometry() {
         val env = EnvironmentSingleton.instance
         mLlKeyboardBottomHolder.updateLayoutParams<LayoutParams> { width = env.skbWidth }
@@ -186,6 +166,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val offset = if (env.keyboardModeFloat) 0 else env.keyboardOffsetX
         mInputKeyboardContainer.setPadding(if (offset > 0) offset * 2 else 0, 0, if (offset < 0) -offset * 2 else 0, 0)
         mLlKeyboardBottomHolder.translationX = offset.toFloat()
+        updateOneHandedControls()
     }
 
     fun refreshKeyboardGeometry() {
@@ -261,31 +242,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             mSkbRoot.background = background
         }
         mSkbCandidatesBarView.updateTheme(keyTextColor)
-        if (::mOnehandHoderLayout.isInitialized) {
-            (mOnehandHoderLayout[0] as ImageButton).drawable?.setTint(keyTextColor)
-            (mOnehandHoderLayout[1] as ImageButton).drawable?.setTint(keyTextColor)
-        }
         mFullDisplayKeyboardBar?.updateTheme(keyTextColor)
         phraseEditor.updateTheme(activeTheme)
+        updateOneHandedControls()
     }
 
-    private fun onClick(view: View) {
-        val keyboardSetting = appPrefs.keyboardSetting
-        if (view.id == R.id.ib_holder_one_hand_none) {
-            keyboardSetting.oneHandedModSwitch.setValue(!keyboardSetting.oneHandedModSwitch.getValue())
-        } else {
-            val currentMod = keyboardSetting.oneHandedMod.getValue()
-            keyboardSetting.oneHandedMod.setValue(if (currentMod == KeyboardOneHandedMod.LEFT) KeyboardOneHandedMod.RIGHT else KeyboardOneHandedMod.LEFT)
-        }
-        EnvironmentSingleton.instance.initData()
-        KeyboardLoaderUtil.instance.clearKeyboardMap()
-        KeyboardManager.instance.apply {
-            clearKeyboard()
-            switchKeyboard()
-        }
+    fun setOneHandedEnabled(enabled: Boolean) {
+        oneHandedController.setEnabled(enabled)
     }
 
     override fun responseLongKeyEvent(result: Pair<PopupMenuMode, String>) {
+        oneHandedController.collapse()
         val (mode, value) = result
         if (mode != PopupMenuMode.None && !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty) {
             if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate()
@@ -317,6 +284,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun responseKeyEvent(sKey: SoftKey) {
+        oneHandedController.collapse()
         val keyCode = sKey.code
         if(sKey.isUserDefKey)processUserDefKey(keyCode, sKey.keyLabel)
         else if(sKey.isUniStrKey){
@@ -700,6 +668,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
+        oneHandedController.collapse()
         if (!restarting) {
             resetToIdleState()
             val clipboard = appPrefs.clipboard

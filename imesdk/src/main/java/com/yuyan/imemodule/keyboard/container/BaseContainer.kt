@@ -10,7 +10,6 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.keyboard.KeyboardManager
-import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.view.preference.ManagedPreference
@@ -69,14 +68,8 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
         val rootView = LayoutInflater.from(context).inflate(R.layout.layout_ime_keyboard_height_shadow, this, false)
         addView(rootView, LayoutParams(env.skbWidth, env.skbHeight))
         mKeyboardHeightShadow = rootView
-        val internal = AppPrefs.getInstance().internal
-        if (env.keyboardModeFloat) {
-            mBottomPaddingKey = if (env.isLandscape) internal.keyboardBottomPaddingLandscapeFloat else internal.keyboardBottomPaddingFloat
-            mRightPaddingKey = if (env.isLandscape) internal.keyboardRightPaddingLandscapeFloat else internal.keyboardRightPaddingFloat
-        } else {
-            mBottomPaddingKey = internal.keyboardBottomPadding
-            mRightPaddingKey = internal.keyboardRightPadding
-        }
+        mBottomPaddingKey = env.keyboardBottomPaddingPref()
+        mRightPaddingKey = env.keyboardRightPaddingPref()
         rootView.findViewById<View>(R.id.ll_keyboard_height_reset).setOnClickListener {
             env.resetGeometry()
             KeyboardLoaderUtil.instance.resizeCachedKeyboards()
@@ -89,14 +82,20 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
         rootView.findViewById<View>(R.id.iv_keyboard_width_left).setOnTouchListener { _, event -> onWidthDrag(event, true) }
         rootView.findViewById<View>(R.id.iv_keyboard_width_right).setOnTouchListener { _, event -> onWidthDrag(event, false) }
         rootView.findViewById<View>(R.id.iv_keyboard_move).setOnTouchListener { _, event -> onMoveKeyboardEvent(event) }
-        if (::inputView.isInitialized) inputView.updateCandidateBar()
+        if (::inputView.isInitialized) {
+            inputView.updateCandidateBar()
+            inputView.updateOneHandedControls()
+        }
     }
 
     fun dismissKeyboardHeight() {
         val shadow = mKeyboardHeightShadow ?: return
         removeView(shadow)
         mKeyboardHeightShadow = null
-        if (::inputView.isInitialized) inputView.updateCandidateBar()
+        if (::inputView.isInitialized) {
+            inputView.updateCandidateBar()
+            inputView.updateOneHandedControls()
+        }
     }
 
     private fun updateShadowGeometry() {

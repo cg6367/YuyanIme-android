@@ -138,6 +138,7 @@ class HandwritingKeyboard(context: Context?) : TextKeyboard(context) {
                     mSBPoint.clear()
                     clear()
                 }
+                mService?.collapseOneHandedControls()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 handler?.removeCallbacks(mAutoClearRunnable)
                 mActivePointerId = me.getPointerId(0)

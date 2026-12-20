@@ -88,11 +88,7 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
         SkbMenuMode.Handwriting -> AppUtil.launchSettingsToHandwriting(Launcher.instance.context)
         SkbMenuMode.Settings -> AppUtil.launchSettings(Launcher.instance.context)
         SkbMenuMode.OneHanded -> {
-            AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.setValue(!AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue())
-            EnvironmentSingleton.instance.initData()
-            KeyboardLoaderUtil.instance.clearKeyboardMap()
-            KeyboardManager.instance.clearKeyboard()
-            KeyboardManager.instance.switchKeyboard()
+            inputView.setOneHandedEnabled(!AppPrefs.getInstance().internal.oneHandedModEnable.getValue())
         }
         SkbMenuMode.FlowerTypeface -> {
             if (FlowerTypefaceState.isEnabled())  FlowerTypefaceState.disable()  else FlowerTypefaceState.enable()
