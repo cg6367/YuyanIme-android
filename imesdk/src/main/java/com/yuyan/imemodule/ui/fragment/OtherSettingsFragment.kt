@@ -17,7 +17,6 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.preference.PreferenceScreen
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.manager.PrivacyManager
@@ -27,9 +26,9 @@ import com.yuyan.imemodule.manager.UserDataBackupManager.ImportMode
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.PrivacyMode
 import com.yuyan.imemodule.ui.activity.LauncherActivity
-import com.yuyan.imemodule.ui.fragment.base.ManagedPreferenceFragment
+import com.yuyan.imemodule.ui.settings.SettingsPage
+import com.yuyan.imemodule.ui.settings.SettingsPageFragment
 import com.yuyan.imemodule.utils.AppUtil
-import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.utils.importErrorDialog
 import com.yuyan.imemodule.utils.queryFileName
 import com.yuyan.imemodule.utils.TimeUtils
@@ -54,7 +53,7 @@ private val privacyModeListener = ManagedPreference.OnChangeListener<PrivacyMode
 
 private const val PENDING_IMPORT_FILE = "pending_import.zip"
 
-class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().other){
+class OtherSettingsFragment : SettingsPageFragment() {
 
     private var exportTimestamp = System.currentTimeMillis()
     private var exportModules: Set<BackupModule> = BackupModule.defaultExport
@@ -119,18 +118,47 @@ class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().ot
             }
     }
 
-    override fun onPreferenceUiCreated(screen: PreferenceScreen) {
+    override fun onBuildPage(page: SettingsPage) {
         val ctx = requireContext()
-        screen.addPreference(R.string.export_user_data) {
-            showExportModuleDialog(ctx) { selected ->
-                exportModules = selected
-                exportTimestamp = System.currentTimeMillis()
-                exportLauncher.launch("yuyanIme_${TimeUtils.iso8601UTCDateTime(exportTimestamp)}.zip")
+        page.sectionTitle(R.string.section_privacy)
+        page.card(
+            page.choiceRow(
+                title = R.string.setting_privacy_mode,
+                pref = privacyMode,
+                options = listOf(PrivacyMode.normal, PrivacyMode.privacy, PrivacyMode.incognito),
+                labels = listOf(
+                    R.string.setting_privacy_mode_normal,
+                    R.string.setting_privacy_mode_privacy,
+                    R.string.setting_privacy_mode_incognito
+                ),
+                optionSummaries = listOf(
+                    R.string.setting_privacy_mode_summary_normal,
+                    R.string.setting_privacy_mode_summary_privacy,
+                    R.string.setting_privacy_mode_summary_incognito
+                )
+            )
+        )
+        page.sectionTitle(R.string.section_backup)
+        page.card(
+            page.navRow(R.string.export_user_data, R.string.export_user_data_summary) {
+                showExportModuleDialog(ctx) { selected ->
+                    exportModules = selected
+                    exportTimestamp = System.currentTimeMillis()
+                    exportLauncher.launch("yuyanIme_${TimeUtils.iso8601UTCDateTime(exportTimestamp)}.zip")
+                }
+            },
+            page.navRow(R.string.import_user_data, R.string.import_user_data_summary) {
+                importLauncher.launch("application/zip")
             }
-        }
-        screen.addPreference(R.string.import_user_data) {
-            importLauncher.launch("application/zip")
-        }
+        )
+        page.sectionTitle(R.string.section_system)
+        page.card(
+            page.switchRow(
+                title = R.string.ime_hide_icon,
+                pref = imeHideIcon,
+                summary = R.string.ime_hide_icon_tips
+            )
+        )
     }
 
     private fun moduleLabel(ctx: Context, module: BackupModule, count: Int?): String {

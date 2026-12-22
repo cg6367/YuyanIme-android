@@ -82,11 +82,18 @@
         <action
             android:id="@+id/action_aboutFragment_to_privacyPolicyFragment"
             app:destination="@id/privacyPolicyFragment" />
+        <action
+            android:id="@+id/action_aboutFragment_to_licenseFragment"
+            app:destination="@id/licenseFragment" />
     </fragment>
     <fragment
         android:id="@+id/privacyPolicyFragment"
         android:name="com.yuyan.imemodule.ui.fragment.PrivacyPolicyFragment"
         android:label="@string/privacy_policy" />
+    <fragment
+        android:id="@+id/licenseFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.LicenseFragment"
+        android:label="@string/license" />
     <fragment
         android:id="@+id/keyboardSettingFragment"
         android:name="com.yuyan.imemodule.ui.fragment.KeyboardSettingFragment"

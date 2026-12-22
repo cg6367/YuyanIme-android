@@ -2,6 +2,10 @@ package com.yuyan.imemodule.view
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -26,6 +30,8 @@ import splitties.views.dsl.core.add
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.wrapContent
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * 全面屏键盘优化
@@ -38,7 +44,23 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
     private val mLLCenter: LinearLayout
     private val mIVKeyRight: ImageView
     private val mCenterModeMove: Boolean
+    private var themeTextColor = Color.GRAY
+    private var cursorSliderPos = 0.5f
+    private var cursorSliderAlpha = 0f
+    private var cursorFadeStart = 0L
+    private val cursorTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cursorHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cursorThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cursorFadeRunnable = object : Runnable {
+        override fun run() {
+            val remain = 1f - (SystemClock.uptimeMillis() - cursorFadeStart) / CURSOR_SLIDER_FADE_MS.toFloat()
+            cursorSliderAlpha = remain.coerceIn(0f, 1f)
+            invalidate()
+            if (remain > 0f) postOnAnimation(this)
+        }
+    }
     init {
+        setWillNotDraw(false)
         setPadding(dp(20), dp(6), dp(20), dp(6))
         val fullDisplayKeyLeft = AppPrefs.getInstance().internal.fullDisplayKeyModeLeft.getValue()
         val fullDisplayKeyRight = AppPrefs.getInstance().internal.fullDisplayKeyModeRight.getValue()
@@ -126,6 +148,61 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
         lastEventX = currentX
     }
 
+    private fun showCursorSlider(x: Float) {
+        removeCallbacks(cursorFadeRunnable)
+        cursorSliderAlpha = 1f
+        updateCursorSlider(x)
+    }
+
+    private fun updateCursorSlider(x: Float) {
+        val span = (mLLCenter.right - mLLCenter.left).toFloat()
+        cursorSliderPos = if (span > 0f) ((x - mLLCenter.left) / span).coerceIn(0f, 1f) else 0.5f
+        invalidate()
+    }
+
+    private fun fadeCursorSlider() {
+        if (cursorSliderAlpha <= 0f) return
+        cursorFadeStart = SystemClock.uptimeMillis()
+        removeCallbacks(cursorFadeRunnable)
+        postOnAnimation(cursorFadeRunnable)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (!mCenterModeMove || cursorSliderAlpha <= 0f) return
+        val margin = dp(12).toFloat()
+        val left = max(mLLCenter.left.toFloat(), paddingLeft.toFloat()) + margin
+        val right = min(mLLCenter.right.toFloat(), width - paddingRight.toFloat()) - margin
+        if (right - left <= dp(32).toFloat()) return
+        val centerY = height / 2f
+        val alpha = cursorSliderAlpha.coerceIn(0f, 1f)
+        cursorTrackPaint.color = themeTextColor
+        cursorTrackPaint.alpha = (46 * alpha).toInt().coerceIn(0, 255)
+        val trackHeight = dp(3).toFloat()
+        canvas.drawRoundRect(
+            left, centerY - trackHeight / 2f, right, centerY + trackHeight / 2f,
+            trackHeight / 2f, trackHeight / 2f, cursorTrackPaint
+        )
+        val thumbWidth = min(dp(30).toFloat(), (right - left) * 0.32f)
+        val thumbHeight = dp(4).toFloat()
+        val haloHeight = dp(12).toFloat()
+        val thumbLeft = left + (right - left - thumbWidth) * cursorSliderPos
+        cursorHaloPaint.color = themeTextColor
+        cursorHaloPaint.alpha = (30 * alpha).toInt().coerceIn(0, 255)
+        canvas.drawRoundRect(
+            thumbLeft - dp(4), centerY - haloHeight / 2f,
+            thumbLeft + thumbWidth + dp(4), centerY + haloHeight / 2f,
+            haloHeight / 2f, haloHeight / 2f, cursorHaloPaint
+        )
+        cursorThumbPaint.color = themeTextColor
+        cursorThumbPaint.alpha = (150 * alpha).toInt().coerceIn(0, 255)
+        canvas.drawRoundRect(
+            thumbLeft, centerY - thumbHeight / 2f,
+            thumbLeft + thumbWidth, centerY + thumbHeight / 2f,
+            thumbHeight / 2f, thumbHeight / 2f, cursorThumbPaint
+        )
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(me: MotionEvent): Boolean {
         if (!mCenterModeMove) return super.onTouchEvent(me)
@@ -134,17 +211,19 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
             MotionEvent.ACTION_DOWN -> {
                 edgeCursorMover.cancel()
                 lastEventX = currentX
-                dragSpeed = AppPrefs.getInstance().keyboardSetting.spaceSwipeMoveCursorSpeed
-                    .getValue().toFloat().coerceAtLeast(1f)
+                dragSpeed = AppPrefs.getInstance().keyboardSetting.spaceSwipeMoveCursorSpeed.getValue().toFloat().coerceAtLeast(1f)
+                showCursorSlider(currentX)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!edgeCursorMover.running) handleCursorDrag(currentX)
                 updateEdgeCursor(currentX)
+                updateCursorSlider(currentX)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 edgeCursorMover.cancel()
+                fadeCursorSlider()
                 return true
             }
             else -> return true
@@ -152,6 +231,8 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(cursorFadeRunnable)
+        cursorSliderAlpha = 0f
         edgeCursorMover.cancel()
         super.onDetachedFromWindow()
     }
@@ -165,7 +246,12 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
 
     // 刷新主题
     fun updateTheme(textColor: Int) {
+        themeTextColor = textColor
         mIVKeyLeft.drawable?.setTint(textColor)
         mIVKeyRight.drawable?.setTint(textColor)
+    }
+
+    companion object {
+        private const val CURSOR_SLIDER_FADE_MS = 180L
     }
 }
