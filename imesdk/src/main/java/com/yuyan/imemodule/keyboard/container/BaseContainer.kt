@@ -100,9 +100,12 @@ open class BaseContainer(@JvmField var mContext: Context) : ConstraintLayout(mCo
 
     private fun updateShadowGeometry() {
         val env = EnvironmentSingleton.instance
-        mKeyboardHeightShadow?.layoutParams?.apply {
-            width = env.skbWidth
-            height = env.skbHeight
+        mKeyboardHeightShadow?.apply {
+            layoutParams?.apply {
+                width = env.skbWidth
+                height = env.skbHeight
+            }
+            bringToFront()
         }
     }
 
