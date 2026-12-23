@@ -2,6 +2,7 @@ package com.yuyan.imemodule.adapter
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -32,7 +33,8 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
     private val inflater: LayoutInflater = LayoutInflater.from(context)
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     private var itemHeight: Int = EnvironmentSingleton.instance.toolbarIconSize
-    private var mMenuPadding: Int = (EnvironmentSingleton.instance.toolbarIconSize * 0.0625f).toInt()
+    private var mMenuPadding: Int = (EnvironmentSingleton.instance.toolbarIconSize * 0.15f).toInt()
+    private var mBackgroundInset: Int = (EnvironmentSingleton.instance.toolbarIconSize * 0.075f).toInt()
     private val menuItems = mutableListOf<SkbFunItem>()
     private val removeBadgeBackground = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
@@ -96,19 +98,23 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         val item = menuItems[position]
-        holder.entranceIconImageView?.padding = mMenuPadding
-        val layoutParams = holder.entranceIconImageView?.layoutParams
-        layoutParams?.width = itemHeight
-        layoutParams?.height = itemHeight
-        holder.entranceIconImageView?.setImageResource(item.funImgResource)
-        val color = if (isSettingsMenuSelect(item)) activeTheme.accentKeyBackgroundColor else activeTheme.keyTextColor
-        holder.entranceIconImageView?.getDrawable()?.setTint(color)
-        if(ThemeManager.prefs.keyBorder.getValue()) {
+        val iconView = holder.entranceIconImageView
+        if (ThemeManager.prefs.keyBorder.getValue()) {
             val bg = GradientDrawable()
             bg.setColor(activeTheme.keyBackgroundColor)
             bg.shape = GradientDrawable.OVAL
-            holder.entranceIconImageView?.background = bg
+            val inset = mBackgroundInset
+            iconView?.background = InsetDrawable(bg, inset, inset, inset, inset)
+        } else {
+            iconView?.background = null
         }
+        iconView?.padding = mMenuPadding
+        val layoutParams = iconView?.layoutParams
+        layoutParams?.width = itemHeight
+        layoutParams?.height = itemHeight
+        iconView?.setImageResource(item.funImgResource)
+        val color = if (isSettingsMenuSelect(item)) activeTheme.accentKeyBackgroundColor else activeTheme.keyTextColor
+        iconView?.getDrawable()?.setTint(color)
         holder.removeImageView?.visibility = if (editMode) View.VISIBLE else View.GONE
         if (editMode) {
             holder.removeImageView?.background = removeBadgeBackground
@@ -177,7 +183,8 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
     fun notifyChanged() {
         itemHeight = EnvironmentSingleton.instance.toolbarIconSize
-        mMenuPadding = (EnvironmentSingleton.instance.toolbarIconSize * 0.0625f).toInt()
+        mMenuPadding = (EnvironmentSingleton.instance.toolbarIconSize * 0.15f).toInt()
+        mBackgroundInset = (EnvironmentSingleton.instance.toolbarIconSize * 0.075f).toInt()
         removeBadgeBackground.setColor(activeTheme.keyBackgroundColor)
         notifyDataSetChanged()
     }
