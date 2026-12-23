@@ -19,7 +19,6 @@ import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.KeyboardSymbolSlideUpMod
 import com.yuyan.imemodule.prefs.behavior.PopupMenuMode
-import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.view.popup.PopupComponent
 import com.yuyan.imemodule.view.popup.PopupComponent.Companion.get
 import java.util.LinkedList
@@ -261,18 +260,17 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     /**
      * 手势相关配置在按下时快照，滑动过程中只读快照，避免逐帧访问 prefs
      */
-    private class GestureConfig(val symbolSlideUp: Float, val keyboardSymbolEnabled: Boolean, val spaceCursorEnabled: Boolean, val spaceCursorSpeed: Float) {
+    private class GestureConfig(val symbolSlideUpRatio: Float, val keyboardSymbolEnabled: Boolean, val spaceCursorEnabled: Boolean, val spaceCursorSpeed: Float) {
         companion object {
             fun load(): GestureConfig {
-                val slideUp = EnvironmentSingleton.instance.heightForCandidatesArea /
-                    when (ThemeManager.prefs.symbolSlideUpMod.getValue()) {
-                        KeyboardSymbolSlideUpMod.SHORT -> 3
-                        KeyboardSymbolSlideUpMod.MEDIUM -> 2
-                        else -> 1
-                    }
+                val slideUpRatio = when (ThemeManager.prefs.symbolSlideUpMod.getValue()) {
+                    KeyboardSymbolSlideUpMod.SHORT -> 0.35f
+                    KeyboardSymbolSlideUpMod.MEDIUM -> 0.5f
+                    else -> 0.65f
+                }
                 val setting = AppPrefs.getInstance().keyboardSetting
                 return GestureConfig(
-                    symbolSlideUp = slideUp.toFloat(),
+                    symbolSlideUpRatio = slideUpRatio,
                     keyboardSymbolEnabled = ThemeManager.prefs.keyboardSymbol.getValue(),
                     spaceCursorEnabled = setting.spaceSwipeMoveCursor.getValue(),
                     spaceCursorSpeed = setting.spaceSwipeMoveCursorSpeed.getValue().toFloat()
@@ -344,7 +342,11 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         val smallLabel = key.getmKeyLabelSmall()
         if (smallLabel.isNotBlank()) {
             // 有符号预设的键：上滑直接上屏符号
-            if (dy > config.symbolSlideUp && config.keyboardSymbolEnabled) {
+            val density = resources.displayMetrics.density
+            val threshold = maxOf(key.height() * config.symbolSlideUpRatio, SYMBOL_SLIDE_UP_MIN_DP * density)
+            val maxDrift = SYMBOL_SLIDE_UP_MAX_DRIFT_DP * density
+            val withinColumn = me.x >= key.mLeft - maxDrift && me.x <= key.mRight + maxDrift
+            if (withinColumn && absDx <= maxDrift && dy > threshold && config.keyboardSymbolEnabled) {
                 gestureMode = GestureMode.SwipeSymbol
                 mLongPressKey = true
                 mAbortKey = true
@@ -580,5 +582,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         private const val REPEAT_START_DELAY = 400L
         private const val FAST_DELETE_DP = 20f
         private const val FAST_DELETE_EXIT_DP = 16f
+        private const val SYMBOL_SLIDE_UP_MIN_DP = 24f
+        private const val SYMBOL_SLIDE_UP_MAX_DRIFT_DP = 12f
     }
 }
