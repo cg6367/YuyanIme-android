@@ -10,4 +10,9 @@
     <color name="settings_body">#D1D1D6</color>
     <color name="settings_title">#F2F2F7</color>
     <color name="settings_separator">#3A3A3C</color>
+
+    <color name="phrase_editor_accent">#4C8DFF</color>
+    <color name="phrase_editor_border">#3A3A3C</color>
+    <color name="phrase_editor_placeholder">#8E8E93</color>
+    <color name="phrase_editor_cancel">#A7A7AD</color>
 </resources>

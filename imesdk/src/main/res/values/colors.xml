@@ -19,4 +19,9 @@
     <color name="settings_body">#333333</color>
     <color name="settings_title">#131415</color>
     <color name="settings_separator">#E9EBF0</color>
+
+    <color name="phrase_editor_accent">#2869FF</color>
+    <color name="phrase_editor_border">#DDDDDD</color>
+    <color name="phrase_editor_placeholder">#999999</color>
+    <color name="phrase_editor_cancel">#666666</color>
 </resources>

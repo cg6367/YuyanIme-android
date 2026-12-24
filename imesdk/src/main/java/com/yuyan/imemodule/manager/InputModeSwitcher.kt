@@ -211,6 +211,14 @@ object InputModeSwitcher {
     val skbImeLayout: Int
         get() = mRecentLauageInputMode and MASK_SKB_LAYOUT
 
+    val currentInputMode: Int
+        get() = mInputMode
+
+    /** 恢复进入内部编辑前的输入法模式 */
+    fun restoreInputMode(mode: Int) {
+        if (mode != MODE_UNSET && mode != mInputMode) saveInputMode(mode)
+    }
+
     // 键盘
     val skbLayout: Int
         get() = mInputMode and MASK_SKB_LAYOUT

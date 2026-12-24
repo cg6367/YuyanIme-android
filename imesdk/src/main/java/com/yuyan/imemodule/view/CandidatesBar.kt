@@ -36,6 +36,7 @@ import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
 import com.yuyan.imemodule.keyboard.container.InputBaseContainer
 import com.yuyan.imemodule.keyboard.container.SettingsContainer
+import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.manager.SkbMenuOrderManager
 import com.yuyan.imemodule.manager.layout.CustomLinearLayoutManager
 import kotlinx.coroutines.Job
@@ -301,6 +302,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
     }
 
     private fun resolveHeaderTitle(container: BaseContainer?): String? {
+        if (InputModeSwitcher.isPhrasesEditing) return context.getString(R.string.phrases)
         return when (container) {
             is ClipBoardContainer -> context.getString(
                 if (container.getMenuMode() == SkbMenuMode.Phrases) R.string.phrases else R.string.clipboard
@@ -428,7 +430,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             if (!isBarMenuDragging) mCandidatesMenuAdapter.items = SkbMenuOrderManager.barMenus()
             return
         }
-        if (container is ClipBoardContainer) {
+        if (InputModeSwitcher.isPhrasesEditing && DictDecoder.isCandidatesEmpty) {
+            mRightArrowBtn.drawable.setLevel(0)
+            showViewVisibility(mCandidatesMenuContainer)
+            mCandidatesMenuAdapter.items = emptyList()
+        } else if (container is ClipBoardContainer) {
             showViewVisibility(mCandidatesMenuContainer)
             mCandidatesMenuAdapter.items = if(container.getMenuMode() == SkbMenuMode.ClipBoard) {
                 listOf(menuSkbFunsPreset[SkbMenuMode.ClearClipBoard]!!, menuSkbFunsPreset[SkbMenuMode.LockClipBoard]!!)

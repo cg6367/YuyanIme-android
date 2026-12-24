@@ -7,6 +7,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
@@ -33,7 +34,6 @@ import com.yuyan.imemodule.keyboard.container.SettingsContainer
 import com.yuyan.imemodule.keyboard.container.SymbolContainer
 import com.yuyan.imemodule.keyboard.container.T9TextContainer
 import com.yuyan.imemodule.keyboard.target.ImeConnectionTarget
-import com.yuyan.imemodule.keyboard.target.PhraseEditTarget
 import com.yuyan.imemodule.keyboard.target.TextTarget
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
@@ -64,12 +64,13 @@ import kotlin.math.absoluteValue
  * 包含拼音显示、候选词栏、键盘界面等。
  */
 @SuppressLint("ViewConstructor")
-class InputView(context: Context, private val service: ImeService) : IKeyboardView(context), IResponseKeyEvent {
+class InputView(context: Context, private val service: ImeService) : IKeyboardView(context), IResponseKeyEvent, PhraseEditorPanel.Host {
     private val appPrefs = getInstance()
     private val clipboardItemTimeout = appPrefs.clipboard.clipboardItemTimeout.getValue()
     private var chinesePrediction = true
     private val imeTarget: TextTarget = ImeConnectionTarget(service)
-    private var textTarget: TextTarget = imeTarget
+    private val textTarget: TextTarget
+        get() = phraseEditor.target ?: imeTarget
     private val phraseEditor: PhraseEditorPanel
     private val mChoiceNotifier = ChoiceNotifier()
     var mSkbRoot: RelativeLayout = LayoutInflater.from(context).inflate(R.layout.sdk_skb_container, this, false) as RelativeLayout
@@ -87,7 +88,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private val navbarController = NavigationBarController(service, this)
 
     init {
-        phraseEditor = PhraseEditorPanel(this, mSkbRoot)
+        phraseEditor = PhraseEditorPanel(this, mSkbRoot, this)
         addView(mSkbRoot)
         mSkbCandidatesBarView = mSkbRoot.findViewById(R.id.candidates_bar)
         mInputKeyboardContainer = mSkbRoot.findViewById(R.id.ll_input_keyboard_container)
@@ -317,7 +318,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     override fun processKeyUp(event: KeyEvent): Boolean {
         if(event.isSystem) return processSystemKeys(event)
-        else if(isFunctionKey(event.keyCode)){
+        if (phraseEditor.handleKeyEvent(event)) return true
+        if(isFunctionKey(event.keyCode)){
             processFunctionKey(event)
             return true
         }
@@ -389,6 +391,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
 
     private fun processUserDefKey(keyCode: Int, label: String) {
+        if (phraseEditor.isCodeFieldFocused()) return
         when {
             keyCode == InputModeSwitcher.USER_KEYCODE_CURSOR_DIRECTION -> {
                 resetToIdleState()
@@ -562,6 +565,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
 
         override fun onHeaderBack() {
+            if (phraseEditor.handleBack()) {
+                InputFeedbacks.hapticFeedback(mSkbCandidatesBarView)
+                return
+            }
             when (val container = KeyboardManager.instance.currentContainer) {
                 is SettingsContainer -> {
                     mSkbCandidatesBarView.setBarMenuEditMode(false)
@@ -580,7 +587,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     fun onSettingsMenuClick(skbMenuMode: SkbMenuMode, extra: PhraseStore.Entry? = null) {
         if (skbMenuMode == SkbMenuMode.AddPhrases) {
-            enterPhrasesEditor(extra)
+            phraseEditor.open(extra)
         } else {
             onSettingsMenuClick(this, skbMenuMode)
             mSkbCandidatesBarView.setBarMenuEditMode(skbMenuMode == SkbMenuMode.Custom)
@@ -588,25 +595,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mSkbCandidatesBarView.initMenuView()
     }
 
-    private fun enterPhrasesEditor(entry: PhraseStore.Entry?) {
-        InputModeSwitcher.isPhrasesEditing = true
-        resetToIdleState()
-        KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
-        entry?.let { PhraseStore.remove(it.content) }
-        val view = phraseEditor.show(entry)
-        textTarget = PhraseEditTarget(view) { exitPhrasesEditor(returnToPhrases = true) }
-        initView(context)
-        view.requestEditorFocus()
-    }
+    override fun resetInputState() = resetToIdleState()
 
-    private fun exitPhrasesEditor(returnToPhrases: Boolean) {
-        if (!phraseEditor.isShowing) return
-        phraseEditor.hideAndSave()
-        InputModeSwitcher.isPhrasesEditing = false
-        textTarget = imeTarget
-        initView(context)
-        if (returnToPhrases) onSettingsMenuClick(SkbMenuMode.Phrases)
-    }
+    override fun refreshKeyboard() = initView(context)
+
+    override fun returnToPhrasesList() = onSettingsMenuClick(SkbMenuMode.Phrases)
 
     fun selectPrefix(position: Int) {
         InputFeedbacks.clickFeedback(this)
@@ -697,7 +690,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         KeyboardManager.instance.currentContainer?.dismissKeyboardHeight()
         cancelAssociation()
         expressionToken++
-        exitPhrasesEditor(returnToPhrases = false)
+        phraseEditor.close()
         KeyboardManager.instance.switchKeyboard()
         mSkbCandidatesBarView.setBarMenuEditMode(false)
         resetToIdleState()
