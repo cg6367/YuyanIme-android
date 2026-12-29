@@ -1,32 +1,42 @@
-# 语燕输入法 · Android
+# 语燕输入法 · Android（个人 Fork）
 
-语燕输入法，取“雨燕”灵巧、敏捷之意，坚持“纯净、安全、轻快”，只为输入而存在。产品无广告、无冗余功能，基于 [Rime 引擎](https://github.com/rime/librime) 构建，完全离线运行，安装后按引导启用即可使用。支持九宫格、全键、双拼等输入方式，内置共享词库，提供候选联想、常用语、剪贴板历史与三档无痕模式；各端具体支持的输入方式与功能以本文功能说明及官网为准。
+本仓库是 [语燕输入法 Android 官方仓库](https://github.com/gurecn/YuyanIme-android) 的个人 fork，主要改进英文输入、九宫格拼音和剪贴板等功能。感谢原作者及所有贡献者。
 
-语燕输入法坚持最小必要权限原则：不申请网络、存储、位置、辅助功能等权限，仅使用输入法工作所需的系统能力，具体以各端隐私政策为准。输入过程不发起网络请求，不采集、不上传任何输入内容；用户词频等数据仅保存在本机，敏感场景可开启无痕模式。只为输入而存在，更纯净、更安全、更高效。
+如需体验本 fork 的改动，请参考[编译构建](#编译构建)。如需安装原作者发布的版本，请前往[官方版下载](#官方版下载)。
 
-- 官网与完整介绍：<https://www.emzz.cn/>
-- 隐私政策：<https://www.emzz.cn/privacypolicy.html>（仓库内镜像：[privacypolicy.md](./privacypolicy.md)）
+## 本 fork 的主要改动
 
-## 三端一览
+- [英文输入](#英文空格与标点)时，按空格可保留原文并插入空格。点选候选词后自动补空格，输入标点时自动调整空格位置。
+- [九宫格拼音](#九宫格拼音)默认关闭上划输入数字，减少快速打字时的误触。可在设置中重新开启。
+- 剪贴板分区显示已固定的内容和最近记录，支持自动清理、暂停记录、敏感内容过滤和多选管理。
+- 更新至 Emoji 18.0，内置 Noto Color Emoji 字体，支持长按选择表情变体。
 
-三端各自成仓，共用同一套 Rime 引擎与词库，均为 **clone 即可构建**：
+## 原项目简介
+
+语燕输入法取“雨燕”灵巧、敏捷之意，基于 [Rime 引擎](https://github.com/rime/librime) 构建，支持九宫格、全键、双拼等输入方式。输入法完全离线运行，无广告，安装后按引导启用即可使用。
+
+语燕输入法遵循最小权限原则，不申请网络、存储、位置、辅助功能等权限。输入过程中不发起网络请求，不采集或上传输入内容。用户词频等数据仅保存在本机，敏感场景可开启无痕模式。各平台的具体说明见[官方网站](https://www.emzz.cn/)和[官方隐私政策](https://www.emzz.cn/privacypolicy.html)（[仓库内镜像](./privacypolicy.md)）。
+
+### 官方各平台仓库
+
+三个平台各自维护独立仓库，共用同一套 Rime 引擎与词库。
 
 | 平台 | 包名 | 形态 | 仓库 |
 |---|---|---|---|
-| Android | `com.yuyan.pinyin` | 输入法服务 | [gurecn/YuyanIme-android](https://github.com/gurecn/YuyanIme-android)（本仓库） |
+| Android | `com.yuyan.pinyin` | 输入法服务 | [gurecn/YuyanIme-android](https://github.com/gurecn/YuyanIme-android)（上游仓库） |
 | iOS | `com.yuyan.pinyin` | 主应用 + 键盘扩展 | [gurecn/YuyanIme-iOS](https://github.com/gurecn/YuyanIme-iOS) |
 | HarmonyOS | `com.yuyan.pinyin.hm` | 输入法定制扩展 | [gurecn/YuyanIme-ohos](https://github.com/gurecn/YuyanIme-ohos) |
 
-## 安装
+## 官方版下载
 
-- 直接下载安装包：[GitHub Releases](https://github.com/gurecn/YuyanIme-android/releases)，国内可用 [Gitee Releases](https://gitee.com/gurecn/YuyanIme-android/releases)。
-- 应用市场：[华为应用市场](https://appgallery.huawei.com/app/C120082121)**已上架**；Google Play 处于**封闭测试**，按 [申请加入说明](https://github.com/gurecn/YuyanIme-android/discussions/949) 参加后再安装。
+**以下链接和二维码均为原作者的官方版下载渠道。** 本 fork 的改动仅适用于从本仓库构建的版本。
 
-扫码下载：
+- 从 [GitHub Releases](https://github.com/gurecn/YuyanIme-android/releases) 或 [Gitee Releases](https://gitee.com/gurecn/YuyanIme-android/releases) 下载安装包。
+- 在[华为应用市场](https://appgallery.huawei.com/app/C120082121)安装，或查看 Google Play [封闭测试申请说明](https://github.com/gurecn/YuyanIme-android/discussions/949)。
 
-| GitHub | Gitee |
+| 官方版扫码下载（GitHub） | 官方版扫码下载（Gitee） |
 |---|---|
-| <img src="images/download/github.png" width="160" alt="github"> | <img src="images/download/gitee.png" width="160" alt="gitee"> |
+| <img src="images/download/github.png" width="160" alt="原作者官方版 GitHub 下载二维码"> | <img src="images/download/gitee.png" width="160" alt="原作者官方版 Gitee 下载二维码"> |
 
 ## 功能概览
 
@@ -34,7 +44,7 @@
 单手键盘、悬浮键盘、键盘尺寸与位置调节、空格滑动移动光标、键盘数字行、按键音效与振动、候选字号五档、深色主题自动切换；
 主题与皮肤、剪贴板联想、常用语、符号与花漾字、用户数据导出 / 导入、全面屏导航栏优化、隐藏输入法图标。
 
-逐项功能与三端差异见官网。
+官方版各平台的功能差异见[官方网站](https://www.emzz.cn/)。
 
 ### 英文空格与标点
 
@@ -53,7 +63,7 @@
 ## 目录结构
 
 ```
-YuyanIme/
+YuyanIme-android/
 ├── app/          应用壳：Application、输入法声明、method.xml
 ├── imesdk/       输入法核心：键盘 UI、候选与方案管理、词库与预编译库
 │   ├── libs/                         libyuyanime.so / libyuyanwriting.so
@@ -77,16 +87,22 @@ Gradle 侧两个模块：`:app` 依赖 `:imesdk`（见 `settings.gradle`）。
 | compileSdk / targetSdk / minSdk | 36 / 36 / 23 |
 | IDE | Android Studio Rabbit 2 2026.2.2 |
 
-### 命令行
+### 从命令行构建本 fork
 
 ```sh
-git clone git@github.com:gurecn/YuyanIme-android.git
+git clone https://github.com/cg6367/YuyanIme-android.git
 cd YuyanIme-android
 export ANDROID_HOME=~/Library/Android/sdk   # Windows 改成自己的 SDK 路径
 ./gradlew assembleDebug
 ```
 
 产物在 `app/build/outputs/apk/debug/yuyanIme_<versionCode>_debug.apk`。未配置签名材料时，debug 变体使用 AGP 自带的调试证书，可直接安装调试。
+
+如需跟进官方更新，可在项目目录中添加上游仓库。
+
+```sh
+git remote add upstream git@github.com:gurecn/YuyanIme-android.git
+```
 
 ### Android Studio
 
@@ -136,9 +152,11 @@ keyPassword=testPassword
 
 ## 反馈与联系
 
-遇到问题欢迎提 [issue](https://github.com/gurecn/YuyanIme-android/issues)、应用内反馈或邮件：<gurecn@163.com>。  
-更多资源：<https://github.com/gurecn>
+- 如果问题只在本 fork 中出现，请在本仓库的[相关提交](https://github.com/cg6367/YuyanIme-android/commits/master/)下留言，附上键盘布局和复现步骤。
+- 如果官方版也能复现，请通过[官方仓库 Issues](https://github.com/gurecn/YuyanIme-android/issues)、官方版应用内反馈或邮件 <gurecn@163.com> 联系原作者。
 
-## Star History
+更多上游项目可在[原作者的 GitHub 主页](https://github.com/gurecn)查看。
+
+## 官方仓库 Star 历史
 
 [![Star History Chart](https://api.star-history.com/svg?repos=gurecn/YuyanIme-android&type=Date)](https://star-history.com/#gurecn/YuyanIme-android&Date)
