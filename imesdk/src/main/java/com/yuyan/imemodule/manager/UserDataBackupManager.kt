@@ -14,6 +14,8 @@ import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.database.entry.SideSymbol
 import com.yuyan.imemodule.database.entry.SkbFun
 import com.yuyan.imemodule.database.entry.UsedSymbol
+import com.yuyan.imemodule.prefs.AppPrefs
+import com.yuyan.imemodule.service.ClipboardHelper
 import com.yuyan.imemodule.service.InputDispatcher
 import com.yuyan.imemodule.utils.errorRuntime
 import com.yuyan.imemodule.utils.extract
@@ -194,7 +196,7 @@ object UserDataBackupManager {
                 writeJsonEntry(zipStream, "keyboard_layout.json", collectKeyboardLayout())
             }
             if (BackupModule.CLIPBOARD in modules) {
-                val entries = DataBaseKT.instance.clipboardDao().getAll()
+                val entries = ClipboardHelper.history()
                     .map { ClipboardEntry(it.content, it.isKeep, it.time) }
                 writeJsonEntry(zipStream, "clipboard.json", ClipboardBackup(entries))
             }
@@ -568,11 +570,20 @@ object UserDataBackupManager {
     }
 
     private fun importClipboard(entries: List<ClipboardEntry>, mode: ImportMode): Int {
-        if (entries.isEmpty()) return 0
+        if (entries.isEmpty() || PrivacyManager.isIncognito()) return 0
         val dao = DataBaseKT.instance.clipboardDao()
         if (mode == ImportMode.OVERWRITE) dao.deleteAll()
-        val rows = entries.map { Clipboard(it.content, it.isKeep, it.time) }
+        val now = System.currentTimeMillis()
+        val cutoff = AppPrefs.getInstance().clipboard.retention.getValue().cutoff(now)
+        val current = if (mode == ImportMode.OVERWRITE) emptyMap() else ClipboardHelper.history().associateBy { it.content }
+        val rows = entries.mapNotNull {
+            if (it.isKeep != 1 && it.time <= cutoff) return@mapNotNull null
+            val previous = current[it.content]
+            val pin = if (it.isKeep == 1 || previous?.isKeep == 1) 1 else 0
+            Clipboard(it.content, pin, maxOf(previous?.time ?: 0L, it.time.coerceAtMost(now)))
+        }
         dao.insertAll(rows)
+        ClipboardHelper.refresh()
         return rows.size
     }
 

@@ -6,14 +6,16 @@ import android.graphics.Paint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.adapter.ClipBoardAdapter
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
-import com.yuyan.imemodule.database.DataBaseKT
+import com.yuyan.imemodule.manager.PrivacyManager
+import com.yuyan.imemodule.service.ClipboardHelper
 import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.libs.recyclerview.SwipeMenu
 import com.yuyan.imemodule.libs.recyclerview.SwipeMenuBridge
@@ -28,55 +30,122 @@ import com.yuyan.imemodule.manager.layout.CustomGridLayoutManager
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.inputmethod.PhraseStore
 import splitties.dimensions.dp
-import splitties.views.textResource
 import kotlin.math.ceil
 
 /**
- * 粘贴板列表键盘容器
- *
- * 使用RecyclerView实现垂直ListView列表布局。
+ * 剪贴板与常用语共用的面板。多选状态按内容主键保存，不依赖列表下标。
  */
 @SuppressLint("ViewConstructor")
 class ClipBoardContainer(context: Context) : BaseContainer(context) {
     private val mPaint : Paint = Paint() // 测量字符串长度
     private val mRVSymbolsView: SwipeRecyclerView = SwipeRecyclerView(context)
-    private var mTVLable: TextView? = null
-    private var itemMode:SkbMenuMode? = null
+    private val toolbar = ClipboardToolbar(context)
+    private val empty = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextColor(activeTheme.keyTextColor)
+        textSize = 15f
+        setLineSpacing(dp(5f), 1f)
+        setPadding(dp(8), 0, dp(8), 0)
+    }
+    private var itemMode: SkbMenuMode? = null
     private var locked = false
+    private var pinned = false
+    private val selected = mutableSetOf<String>()
 
     init {
         mPaint.textSize = dp(22f)
-        initView(context)
-    }
-
-    private fun initView(context: Context) {
-        mTVLable = TextView(context).apply {
-            textResource = R.string.clipboard_empty_ltip
-            gravity = Gravity.CENTER
-            setTextColor(activeTheme.keyTextColor)
-            textSize = instance.candidateTextSize
-        }
-        mRVSymbolsView.setItemAnimator(null)
-        val layoutParams2 = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        mRVSymbolsView.layoutParams = layoutParams2
-        this.addView(mRVSymbolsView)
-    }
-
-    /**
-     * 显示候选词界面 , 点击候选词时执行
-     */
-    fun showClipBoardView(item: SkbMenuMode, resetLock: Boolean) {
-        if (resetLock) locked = false
-        itemMode = item
+        mRVSymbolsView.itemAnimator = null
         mRVSymbolsView.setHasFixedSize(true)
-        val copyContents : MutableList<Clipboard> =
-            if(itemMode == SkbMenuMode.ClipBoard) {
-                DataBaseKT.instance.clipboardDao().getAll().toMutableList()
-            } else {
-                PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()
+        val body = FrameLayout(context).apply {
+            addView(mRVSymbolsView)
+            addView(empty)
+        }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(toolbar, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)))
+            addView(body, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility == GONE) releaseHistory()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        releaseHistory()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (visibility == VISIBLE && itemMode == SkbMenuMode.ClipBoard && mRVSymbolsView.adapter == null) {
+            showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
+        }
+    }
+
+    private fun releaseHistory() {
+        selected.clear()
+        // KeyboardManager 会缓存整个键盘，离开时不在适配器和监听器中保留剪贴板文本。
+        if (itemMode == SkbMenuMode.ClipBoard) {
+            mRVSymbolsView.adapter = null
+            mRVSymbolsView.setOnItemClickListener { _, _ -> }
+            mRVSymbolsView.setOnItemLongClickListener { _, _ -> }
+            mRVSymbolsView.setOnItemMenuClickListener { _, _ -> }
+            mRVSymbolsView.setSwipeMenuCreator { _, _, _ -> }
+            toolbar.removeAllViews()
+        }
+    }
+
+    private fun updateToolbar(recentCount: Int, pinnedCount: Int) {
+        if (selected.isEmpty()) {
+            toolbar.browse(pinned, recentCount, pinnedCount) { showPinned ->
+                if (pinned != showPinned) {
+                    pinned = showPinned
+                    showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
+                }
             }
-        val manager =  when (AppPrefs.getInstance().clipboard.clipboardLayoutCompact.getValue()){
-            ClipboardLayoutMode.ListView ->  LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        } else {
+            toolbar.edit(selected.size, pinned,
+                pin = { ClipboardHelper.setPinned(selected.toList(), !pinned) },
+                delete = { ClipboardHelper.delete(selected.toList()) },
+                cancel = {
+                    selected.clear()
+                    updateToolbar(recentCount, pinnedCount)
+                    mRVSymbolsView.adapter?.notifyDataSetChanged()
+                })
+        }
+    }
+
+    fun showClipBoardView(item: SkbMenuMode, resetLock: Boolean) {
+        if (resetLock || itemMode != item) {
+            locked = false
+            pinned = false
+            selected.clear()
+        }
+        itemMode = item
+        val isHistory = item == SkbMenuMode.ClipBoard
+        toolbar.visibility = if (isHistory) VISIBLE else GONE
+        val history = if (isHistory) ClipboardHelper.history() else emptyList()
+        val pinnedCount = history.count { it.isKeep == 1 }
+        val recentCount = history.size - pinnedCount
+        if (resetLock && recentCount == 0 && pinnedCount > 0) pinned = true
+        val copyContents = if (isHistory) {
+            history.filter { (it.isKeep == 1) == pinned }.toMutableList()
+        } else {
+            PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()
+        }
+        if (isHistory) {
+            selected.retainAll(copyContents.map { it.content }.toSet())
+            updateToolbar(recentCount, pinnedCount)
+        }
+        val prefs = AppPrefs.getInstance().clipboard
+        val layoutPref = prefs.clipboardLayoutCompact
+        val layout = if (!isHistory && !layoutPref.sharedPreferences.contains(layoutPref.key)) {
+            ClipboardLayoutMode.ListView
+        } else layoutPref.getValue()
+        val manager = when (layout) {
+            ClipboardLayoutMode.ListView -> LinearLayoutManager(context)
             ClipboardLayoutMode.GridView -> CustomGridLayoutManager(context, 2)
             ClipboardLayoutMode.FlexboxView -> {
                 calculateColumn(copyContents)
@@ -87,58 +156,69 @@ class ClipBoardContainer(context: Context) : BaseContainer(context) {
                 }
             }
         }
-        mRVSymbolsView.setLayoutManager(manager)
-        val viewParent = mTVLable?.parent
-        if (viewParent != null) {
-            (viewParent as ViewGroup).removeView(mTVLable)
+        mRVSymbolsView.adapter = null
+        mRVSymbolsView.layoutManager = manager
+        empty.visibility = if (copyContents.isEmpty()) VISIBLE else GONE
+        empty.setText(when {
+            !isHistory -> R.string.clipboard_empty_ltip
+            PrivacyManager.isIncognito() -> R.string.clipboard_incognito
+            pinned -> R.string.clipboard_pinned_empty
+            !prefs.clipboardListening.getValue() -> R.string.clipboard_paused
+            else -> R.string.clipboard_recent_empty
+        })
+
+        fun toggleSelection(content: String) {
+            if (!selected.add(content)) selected.remove(content)
+            updateToolbar(recentCount, pinnedCount)
+            mRVSymbolsView.adapter?.notifyDataSetChanged()
         }
-        if(copyContents.isEmpty()){
-            this.addView(mTVLable, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        mRVSymbolsView.setOnItemClickListener { _, position ->
+            val entry = copyContents.getOrNull(position) ?: return@setOnItemClickListener
+            if (isHistory && entry.isKeep == 0 && entry.time <= prefs.retention.getValue().cutoff(System.currentTimeMillis())) {
+                ClipboardHelper.refresh()
+            } else if (selected.isNotEmpty()) {
+                toggleSelection(entry.content)
+            } else {
+                if (isHistory) inputView.pasteClipboard(entry.content)
+                else inputView.responseLongKeyEvent(Pair(PopupMenuMode.Text, entry.content))
+                if (!locked) KeyboardManager.instance.switchKeyboard()
+            }
         }
-        val adapter = ClipBoardAdapter(context, copyContents)
-        mRVSymbolsView.setAdapter(null)
-        mRVSymbolsView.setOnItemClickListener{ _: View?, position: Int ->
-            inputView.responseLongKeyEvent(Pair(PopupMenuMode.Text, copyContents[position].content))
-            if (!locked) KeyboardManager.instance.switchKeyboard()
+        mRVSymbolsView.setOnItemLongClickListener { _, position ->
+            val entry = copyContents.getOrNull(position) ?: return@setOnItemLongClickListener
+            if (isHistory) toggleSelection(entry.content)
+            else inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, PhraseStore.list().firstOrNull { it.content == entry.content })
         }
-        mRVSymbolsView.setSwipeMenuCreator{ _: SwipeMenu, rightMenu: SwipeMenu, position: Int ->
+        mRVSymbolsView.setSwipeMenuCreator { _: SwipeMenu, rightMenu: SwipeMenu, _: Int ->
             val topItem = SwipeMenuItem(mContext).apply {
-                setImage(if(itemMode == SkbMenuMode.ClipBoard) {
-                    if(copyContents[position].isKeep == 1)R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32 }
-                else R.drawable.ic_menu_edit)
+                setImage(when {
+                    !isHistory -> R.drawable.ic_menu_edit
+                    pinned -> R.drawable.ic_baseline_untop_circle_32
+                    else -> R.drawable.ic_baseline_top_circle_32
+                })
                 image.setTint(activeTheme.keyTextColor)
             }
             rightMenu.addMenuItem(topItem)
-            val deleteItem = SwipeMenuItem(mContext).apply {
+            rightMenu.addMenuItem(SwipeMenuItem(mContext).apply {
                 setImage(R.drawable.ic_menu_delete)
                 image.setTint(activeTheme.keyTextColor)
-            }
-            rightMenu.addMenuItem(deleteItem)
+            })
         }
-        mRVSymbolsView.setOnItemMenuClickListener { menuBridge: SwipeMenuBridge, position: Int ->
-            menuBridge.closeMenu()
-            if(itemMode == SkbMenuMode.ClipBoard){
-                if(menuBridge.position == 0) {
-                    val data: Clipboard = copyContents[position]
-                    data.isKeep = 1 - data.isKeep
-                    DataBaseKT.instance.clipboardDao().update(data)
-                    showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
-                } else if(menuBridge.position == 1){
-                    val data: Clipboard = copyContents.removeAt(position)
-                    DataBaseKT.instance.clipboardDao().deleteByContent(data.content)
-                    mRVSymbolsView.adapter?.notifyItemRemoved(position)
-                }
+        mRVSymbolsView.setOnItemMenuClickListener { menu: SwipeMenuBridge, position: Int ->
+            menu.closeMenu()
+            val content = copyContents.getOrNull(position)?.content ?: return@setOnItemMenuClickListener
+            if (isHistory) {
+                if (menu.position == 0) ClipboardHelper.setPinned(listOf(content), !pinned)
+                else ClipboardHelper.delete(listOf(content))
+            } else if (menu.position == 0) {
+                inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, PhraseStore.list().firstOrNull { it.content == content })
             } else {
-                val content = copyContents[position].content
-                if(menuBridge.position == 0) {
-                    inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, PhraseStore.list().firstOrNull { it.content == content })
-                } else if(menuBridge.position == 1){
-                    PhraseStore.remove(content)
-                    showClipBoardView(SkbMenuMode.Phrases, resetLock = false)
-                }
+                PhraseStore.remove(content)
+                showClipBoardView(SkbMenuMode.Phrases, resetLock = false)
             }
         }
-        mRVSymbolsView.setAdapter(adapter)
+        mRVSymbolsView.adapter = ClipBoardAdapter(context, copyContents, selected, isHistory, layout)
     }
 
     private val mHashMapSymbols = HashMap<Int, Int>() //候选词索引列数对应表
@@ -163,7 +243,7 @@ class ClipBoardContainer(context: Context) : BaseContainer(context) {
     }
 
     private fun getSymbolsCount(data: String, itemWidth:Int): Int {
-        return if (!TextUtils.isEmpty(data)) ceil(mPaint.measureText(data).div(itemWidth)).toInt() else 0
+        return if (!TextUtils.isEmpty(data)) ceil(mPaint.measureText(data).div(itemWidth.coerceAtLeast(1))).toInt().coerceIn(1, 6) else 1
     }
     fun getMenuMode():SkbMenuMode? {
        return itemMode

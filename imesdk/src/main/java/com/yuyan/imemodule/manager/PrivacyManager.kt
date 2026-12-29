@@ -5,6 +5,7 @@ import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.PrivacyMode
 import com.yuyan.imemodule.service.InputDispatcher
+import com.yuyan.imemodule.service.ClipboardHelper
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.inputmethod.RimeEngine
 import com.yuyan.inputmethod.core.Rime
@@ -61,6 +62,7 @@ object PrivacyManager {
     private fun clearClipboard() {
         DataBaseKT.instance.clipboardDao().deleteAll()
         AppPrefs.getInstance().internal.clipboardSuggestShownTime.setValue(0L)
+        ClipboardHelper.refresh()
     }
 
     private fun clearPhrases() {

@@ -12,6 +12,7 @@ import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.data.flower.FlowerTypefaceMode
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.behavior.ClipboardLayoutMode
+import com.yuyan.imemodule.prefs.behavior.ClipboardRetention
 import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayCenterMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
@@ -261,6 +262,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
     inner class Clipboard : ManagedPreferenceCategory(R.string.clipboard, sharedPreferences) {
         val clipboardListening = switch(R.string.clipboard_listening, "clipboard_enable", true)
+        val retention = list(
+            R.string.clipboard_retention, "clipboard_retention", ClipboardRetention.OneHour,
+            ClipboardRetention, ClipboardRetention.entries, ClipboardRetention.entries.map { it.label }
+        )
         val clipboardHistoryLimit = int(
             R.string.clipboard_limit,
             "clipboard_limit",
@@ -286,7 +291,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val clipboardLayoutCompact = list(
             R.string.clipboard_layout_compact_mode,
             "clipboard_layout_mode",
-            ClipboardLayoutMode.ListView,
+            ClipboardLayoutMode.GridView,
             ClipboardLayoutMode,
             listOf(
                 ClipboardLayoutMode.ListView,

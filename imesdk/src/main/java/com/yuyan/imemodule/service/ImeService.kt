@@ -59,11 +59,13 @@ class ImeService : InputMethodService() {
         if (::mInputView.isInitialized) mInputView.updateTheme()
     }
 
-    private val onClipCopiedListener: (String) -> Unit = { value ->
-        if (KeyboardManager.instance.currentContainer is ClipBoardContainer && (KeyboardManager.instance.currentContainer as ClipBoardContainer).getMenuMode() == SkbMenuMode.ClipBoard) {
-            (KeyboardManager.instance.currentContainer as ClipBoardContainer).showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
-        } else {
-            if (::mInputView.isInitialized) mInputView.showSymbols(arrayOf(value))
+    private val onClipboardChanged: (Boolean) -> Unit = { copied ->
+        val panel = KeyboardManager.instance.currentContainer as? ClipBoardContainer
+        if (::inputView.isInitialized) inputView.dismissClipboardSuggestion()
+        if (panel?.getMenuMode() == SkbMenuMode.ClipBoard) {
+            panel.showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
+        } else if (copied && isInputViewShown && ::inputView.isInitialized && KeyboardManager.instance.isInputKeyboard) {
+            currentInputEditorInfo?.let { inputView.offerClipboardSuggestion(it) }
         }
     }
     private val showVirtualKeyboardOnPhysicalKeyboardListener = ManagedPreference.OnChangeListener<Boolean> { _, value ->
@@ -82,7 +84,7 @@ class ImeService : InputMethodService() {
         super.onCreate()
         showVirtualKeyboardOnPhysicalKeyboard = getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.getValue()
         addOnChangedListener(onThemeChangeListener)
-        ClipboardHelper.onClipCopied = onClipCopiedListener
+        ClipboardHelper.onHistoryChanged = onClipboardChanged
         getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.registerOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
         if (!::inputView.isInitialized) inputView = InputView(baseContext, this)
         if (!::candidateView.isInitialized) candidateView = CandidateView(baseContext, this)
@@ -180,7 +182,7 @@ class ImeService : InputMethodService() {
         DictDecoder.candidatesLiveData.removeObserver(candidatesObserver)
         getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.unregisterOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
         removeOnChangedListener(onThemeChangeListener)
-        ClipboardHelper.onClipCopied = null
+        ClipboardHelper.onHistoryChanged = null
     }
 
     /**
@@ -434,8 +436,8 @@ class ImeService : InputMethodService() {
         }
     }
 
-    /** 原样还原已删除内容，不再执行花漾字体转换。 */
-    fun restoreDeletedText(text: String): Boolean {
+    /** 原样粘贴或还原已删除的内容，不执行花漾字体转换。 */
+    fun commitLiteralText(text: String): Boolean {
         var accepted = false
         withInputConnection {
             accepted = it.commitText(text, 1)

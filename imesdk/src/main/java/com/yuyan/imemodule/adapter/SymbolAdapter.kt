@@ -1,7 +1,11 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
+import android.view.Gravity
+import android.widget.GridLayout
+import android.widget.PopupWindow
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +16,7 @@ import androidx.emoji2.widget.EmojiTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.flexbox.FlexboxLayoutManager
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.data.emojicon.EmojiCatalog
 import com.yuyan.imemodule.data.emojicon.YuyanEmojiCompat
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
 import com.yuyan.imemodule.prefs.AppPrefs
@@ -48,9 +53,42 @@ class SymbolAdapter(context: Context?, val viewType: SymbolMode, private val pag
                 HalfWidthSymbolsMode.None -> View.GONE
             }
         }
-        holder.textView.setOnClickListener { _: View? ->
-            onClickSymbol(mDatas!![position], position)
+        holder.textView.setOnClickListener { onClickSymbol(data, position) }
+        val variants = if (viewType == SymbolMode.Emojicon) EmojiCatalog.variantsFor(data) else null
+        holder.textView.setOnLongClickListener(if (variants == null) null else View.OnLongClickListener {
+            showVariants(it, variants, position)
+            true
+        })
+        holder.textView.isLongClickable = variants != null
+    }
+
+    private fun showVariants(anchor: View, choices: List<String>, position: Int) {
+        val columns = minOf(6, choices.size)
+        val size = minOf(anchor.dp(46), (instance.skbWidth - anchor.dp(12)) / columns)
+        val grid = GridLayout(anchor.context).apply {
+            columnCount = columns
+            val pad = anchor.dp(4)
+            setPadding(pad, pad, pad, pad)
         }
+        val popup = PopupWindow(grid, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(activeTheme.popupBackgroundColor)
+            cornerRadius = anchor.dp(14f)
+        })
+        popup.elevation = anchor.dp(8f)
+        popup.isOutsideTouchable = true
+        choices.forEach { choice ->
+            grid.addView(EmojiTextView(anchor.context).apply {
+                text = choice
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22f)
+                setOnClickListener {
+                    popup.dismiss()
+                    onClickSymbol(choice, position)
+                }
+            }, size, size)
+        }
+        popup.showAsDropDown(anchor, (anchor.width - columns * size) / 2, 0)
     }
 
     override fun getItemCount(): Int {

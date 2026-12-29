@@ -22,6 +22,7 @@ class Launcher {
 
     fun initData(context: Context) {
         this.context = context
+        YuyanEmojiCompat.init(context)
         currentInit()
         onInitDataChildThread()
     }
@@ -53,7 +54,6 @@ class Launcher {
             }
             InputDispatcher.resetIme()  // 解决词库复制慢，导致先调用初始化问题
             migratePhrasesToEngine()
-            YuyanEmojiCompat.init(context)
             //初始化键盘主题
             val isFollowSystemDayNight = prefs.followSystemDayNightTheme.getValue()
             if (isFollowSystemDayNight) {

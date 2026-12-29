@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -24,7 +25,6 @@ import com.yuyan.imemodule.callback.IKeyboardView
 import com.yuyan.imemodule.callback.IResponseKeyEvent
 import com.yuyan.imemodule.data.emojicon.EmojiconData.SymbolPreset
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.entity.StringQueue
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.keyboard.container.BaseContainer
@@ -40,6 +40,7 @@ import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.PopupMenuMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
+import com.yuyan.imemodule.service.ClipboardHelper
 import com.yuyan.imemodule.service.DictDecoder
 import com.yuyan.imemodule.service.ImeService
 import com.yuyan.imemodule.service.InputDispatcher
@@ -66,7 +67,7 @@ import kotlin.math.absoluteValue
 @SuppressLint("ViewConstructor")
 class InputView(context: Context, private val service: ImeService) : IKeyboardView(context), IResponseKeyEvent, PhraseEditorPanel.Host {
     private val appPrefs = getInstance()
-    private val clipboardItemTimeout = appPrefs.clipboard.clipboardItemTimeout.getValue()
+    private val expireSuggestion = Runnable { dismissClipboardSuggestion() }
     private var chinesePrediction = true
     private val imeTarget: TextTarget = ImeConnectionTarget(service)
     private val textTarget: TextTarget
@@ -481,7 +482,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
         val candidate = DictDecoder.getCandidate(candId)
-        if (candidate?.comment == SYMBOL_CANDIDATE_MARK) {
+        if (candidate?.comment == CLIPBOARD_MARK) {
+            // 键盘在休眠前显示的提示可能已过期。
+            if (ClipboardHelper.suggestion()?.content == candidate.text) pasteClipboard(candidate.text)
+            else dismissClipboardSuggestion()
+            return
+        } else if (candidate?.comment == SYMBOL_CANDIDATE_MARK) {
             commitDecInfoText(candidate.text)
             if (!DictDecoder.isAssociate) resetToIdleState()
         } else {
@@ -554,8 +560,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
 
         override fun onClickClearClipBoard() {
-            DataBaseKT.instance.clipboardDao().deleteAllExceptKeep()
-            (KeyboardManager.instance.currentContainer as? ClipBoardContainer)?.showClipBoardView(SkbMenuMode.ClipBoard, resetLock = false)
+            ClipboardHelper.clearRecent()
         }
 
         override fun isCandidatesRefreshPending(): Boolean = pendingAssociationText != null
@@ -635,6 +640,15 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         textTarget.commit(text)
     }
 
+    /** 粘贴保留原文，包括单个左括号、换行和网址，不套用配对符号或花漾字体。 */
+    fun pasteClipboard(text: String) {
+        oneHandedController.collapse()
+        if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty &&
+            (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish)) chooseAndUpdate()
+        dismissClipboardSuggestion()
+        if (textTarget.isLocalEditor) textTarget.commit(text) else service.commitLiteralText(text)
+    }
+
     private fun commitPairSymbol(text: String) {
         if (appPrefs.input.symbolPairInput.getValue()) {
             textTarget.commit(text + SymbolPreset[text]!!)
@@ -664,17 +678,33 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         oneHandedController.collapse()
         if (!restarting) {
             resetToIdleState()
-            val clipboard = appPrefs.clipboard
-            if (clipboard.clipboardSuggestion.getValue()) {
-                val latest = DataBaseKT.instance.clipboardDao().getLatest()
-                val shownTime = appPrefs.internal.clipboardSuggestShownTime.getValue()
-                if (latest != null && latest.time > shownTime
-                    && System.currentTimeMillis() - latest.time <= clipboardItemTimeout * 1000L) {
-                    showSymbols(arrayOf(latest.content))
-                    appPrefs.internal.clipboardSuggestShownTime.setValue(latest.time)
-                }
-            }
+            offerClipboardSuggestion(editorInfo)
         }
+    }
+
+    fun offerClipboardSuggestion(editor: EditorInfo) {
+        if (!DictDecoder.isCandidatesEmpty || textTarget.isLocalEditor) return
+        val variation = editor.inputType and InputType.TYPE_MASK_VARIATION
+        when (editor.inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) return
+            InputType.TYPE_CLASS_NUMBER -> if (variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) return
+        }
+        val latest = ClipboardHelper.suggestion() ?: return
+        val shown = appPrefs.internal.clipboardSuggestShownTime
+        if (latest.time <= shown.getValue()) return
+        val remaining = latest.time + appPrefs.clipboard.clipboardItemTimeout.getValue() * 1000L - System.currentTimeMillis()
+        if (remaining <= 0) return
+        DictDecoder.cacheCandidates(arrayOf(CandidateListItem(CLIPBOARD_MARK, latest.content)), true)
+        shown.setValue(latest.time)
+        removeCallbacks(expireSuggestion)
+        postDelayed(expireSuggestion, remaining)
+    }
+
+    fun dismissClipboardSuggestion() {
+        removeCallbacks(expireSuggestion)
+        if (DictDecoder.getCandidate(0)?.comment == CLIPBOARD_MARK) DictDecoder.reset()
     }
 
     override fun onWindowShown() {
@@ -687,6 +717,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onWindowHidden() {
+        dismissClipboardSuggestion()
         KeyboardManager.instance.currentContainer?.dismissKeyboardHeight()
         cancelAssociation()
         expressionToken++
@@ -805,5 +836,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private companion object {
         const val ASSOCIATION_PREDICT_DELAY = 100L // 选区停止变化多久后才查联想词
         const val SYMBOL_CANDIDATE_MARK = "symbol"
+        private const val CLIPBOARD_MARK = "clipboard"
     }
 }

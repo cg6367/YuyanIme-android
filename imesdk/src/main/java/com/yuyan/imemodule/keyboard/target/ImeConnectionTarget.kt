@@ -41,7 +41,7 @@ class ImeConnectionTarget(private val service: ImeService) : TextTarget {
 
     override fun clear(): String? = service.deleteTextBeforeCursor(CLEAR_TEXT_LENGTH)
 
-    override fun restore(text: String): Boolean = service.restoreDeletedText(text)
+    override fun restore(text: String): Boolean = service.commitLiteralText(text)
 
     override fun commitEditAction(id: Int) = service.commitTextEditMenu(id)
 

@@ -43,3 +43,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 `imesdk/libs/` 下的 `libyuyanime.so`、`libyuyanwriting.so` 为闭源预编译二进制，
 **不适用 BSD 3-Clause**，其使用条件见 README「许可证与授权声明」一节。
+
+## 个人版 Emoji 数据和字体
+
+Unicode Emoji 18.0 数据及许可见 imesdk/src/main/assets/licenses/Unicode.txt。
+Noto Color Emoji 2.057 (EmojiCompat) 的版权和 SIL Open Font License 1.1
+见 imesdk/src/main/assets/licenses/NotoColorEmoji.txt。未修改字体。

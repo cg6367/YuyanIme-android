@@ -3,6 +3,7 @@ package com.yuyan.imemodule.ui.fragment
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.ClipboardLayoutMode
+import com.yuyan.imemodule.prefs.behavior.ClipboardRetention
 import com.yuyan.imemodule.ui.settings.ClipboardLayoutPreviewView
 import com.yuyan.imemodule.ui.settings.SettingsPage
 import com.yuyan.imemodule.ui.settings.SettingsPageFragment
@@ -17,6 +18,11 @@ class ClipboardSettingsFragment : SettingsPageFragment() {
         page.previewCard(preview) {
             listOf(
                 switchRow(R.string.clipboard_listening, prefs.clipboardListening),
+                choiceRow(
+                    R.string.clipboard_retention, prefs.retention,
+                    ClipboardRetention.entries, ClipboardRetention.entries.map { it.label },
+                    subtitle = R.string.clipboard_retention_note
+                ),
                 sliderRow(
                     R.string.clipboard_limit,
                     prefs.clipboardHistoryLimit, 10, 110, step = 10, unit = "条",
