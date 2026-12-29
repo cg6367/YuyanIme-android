@@ -119,11 +119,24 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.search_english_cell, "search_english_cell_enable", true
         )
 
-        val abcSpaceAuto = switch(
-            R.string.space_auto, "abc_space_auto_enable", false
-        ){
+        val abcSpaceCommitRaw = switch(
+            R.string.english_space_commit_raw, "abc_space_commit_raw_enable", true,
+            R.string.english_space_commit_raw_summary
+        ) {
             abcSearchEnglishCell.getValue()
         }
+
+        val abcSpaceAuto = switch(
+            R.string.space_auto, "abc_space_auto_enable", true,
+            R.string.space_auto_summary
+        ) {
+            abcSearchEnglishCell.getValue()
+        }
+
+        val abcSpaceAfterPunctuation = switch(
+            R.string.english_space_after_punctuation, "abc_space_after_punctuation_enable", true,
+            R.string.english_space_after_punctuation_summary
+        )
 
         val titleEmoji = category(R.string.emoji_setting)
         val emojiInput = switch(

@@ -25,7 +25,9 @@ class InputSettingsFragment : SettingsPageFragment() {
     private val chinesePredictionDate = AppPrefs.getInstance().input.chinesePredictionDate
     private val cnEnInput = AppPrefs.getInstance().input.cnEnInput
     private val abcSearchEnglishCell = AppPrefs.getInstance().input.abcSearchEnglishCell
+    private val abcSpaceCommitRaw = AppPrefs.getInstance().input.abcSpaceCommitRaw
     private val abcSpaceAuto = AppPrefs.getInstance().input.abcSpaceAuto
+    private val abcSpaceAfterPunctuation = AppPrefs.getInstance().input.abcSpaceAfterPunctuation
     private val emojiInput = AppPrefs.getInstance().input.emojiInput
     private val symbolPairInput = AppPrefs.getInstance().input.symbolPairInput
     private val doublePYSchemaMode = AppPrefs.getInstance().input.doublePYSchemaMode
@@ -127,17 +129,38 @@ class InputSettingsFragment : SettingsPageFragment() {
         page.sectionTitle(R.string.EnglishInput)
         page.previewCard(englishPreview) {
             listOf(
-                switchRow(R.string.search_english_cell, abcSearchEnglishCell),
                 switchRow(
-                    R.string.space_auto,
-                    abcSpaceAuto,
-                    enableWhen = { abcSearchEnglishCell.getValue() }
+                    R.string.search_english_cell, abcSearchEnglishCell,
+                    onAfterChange = { englishPreview.showSpaceKey(false) },
+                    onReset = { englishPreview.showSpaceKey(false) }
+                ),
+                switchRow(
+                    R.string.english_space_commit_raw, abcSpaceCommitRaw,
+                    summary = R.string.english_space_commit_raw_summary,
+                    enableWhen = { abcSearchEnglishCell.getValue() },
+                    onAfterChange = { englishPreview.showSpaceKey(true) },
+                    onReset = { englishPreview.showSpaceKey(true) }
+                ),
+                switchRow(
+                    R.string.space_auto, abcSpaceAuto,
+                    summary = R.string.space_auto_summary,
+                    enableWhen = { abcSearchEnglishCell.getValue() },
+                    onAfterChange = { englishPreview.showSpaceKey(false) },
+                    onReset = { englishPreview.showSpaceKey(false) }
+                ),
+                switchRow(
+                    R.string.english_space_after_punctuation, abcSpaceAfterPunctuation,
+                    summary = R.string.english_space_after_punctuation_summary,
+                    onAfterChange = { englishPreview.showSpaceKey(false) },
+                    onReset = { englishPreview.showSpaceKey(false) }
                 )
             )
         }
         page.addBinding {
             englishPreview.completionEnabled = abcSearchEnglishCell.getValue()
+            englishPreview.spaceCommitRaw = abcSpaceCommitRaw.getValue()
             englishPreview.spaceAuto = abcSpaceAuto.getValue()
+            englishPreview.spaceAfterPunctuation = abcSpaceAfterPunctuation.getValue()
         }
 
         val emojiPreview = EmojiInputPreviewView(ctx)

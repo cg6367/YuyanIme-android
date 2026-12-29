@@ -10,6 +10,15 @@ import kotlin.math.max
 
 class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
 
+    var spaceCommitRaw = true
+    var spaceAfterPunctuation = true
+    private var previewSpaceKey = false
+
+    fun showSpaceKey(enabled: Boolean) {
+        previewSpaceKey = enabled
+        restart()
+    }
+
     var completionEnabled = true
         set(value) {
             if (field != value) {
@@ -17,7 +26,7 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
                 restart()
             }
         }
-    var spaceAuto = false
+    var spaceAuto = true
         set(value) {
             if (field != value) {
                 field = value
@@ -25,7 +34,7 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
             }
         }
 
-    override val cycleDurationMs: Long = 4800L
+    override val cycleDurationMs: Long = 6000L
 
     override fun idleTimeMs(): Long = 1800L
 
@@ -81,11 +90,20 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
         barPaint.color = theme.barColor
         canvas.drawRoundRect(rect, dp(8f), dp(8f), barPaint)
 
+        val keepTyped = previewSpaceKey && spaceCommitRaw
+        val showComma = !previewSpaceKey && elapsed >= COMMA_AT
+        val showNextWord = showComma && elapsed >= NEXT_WORD_AT
         val committed: String
         val composing: String
-        if (completionEnabled) {
+        if (showComma) {
+            val prefix = if (showNextWord && spaceAfterPunctuation) "$WORD, " else "$WORD,"
+            val count = ((elapsed - NEXT_WORD_AT + 1).coerceAtLeast(0L) / 180L).toInt()
+            val nextWord = if (showNextWord) "world".take(count + 1) else ""
+            committed = if (completionEnabled) prefix else prefix + nextWord
+            composing = if (completionEnabled) nextWord else ""
+        } else if (completionEnabled) {
             if (elapsed >= COMMIT_AT) {
-                committed = WORD
+                committed = if (keepTyped) PREFIX else WORD
                 composing = ""
             } else {
                 committed = ""
@@ -106,7 +124,7 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
             cursorX += committedPaint.measureText(committed)
         }
 
-        if (completionEnabled && elapsed >= COMMIT_AT && spaceAuto) {
+        if (completionEnabled && elapsed >= COMMIT_AT && !showComma && (keepTyped || spaceAuto)) {
             spacePaint.alpha = (progress(elapsed, COMMIT_AT, 220L) * 70f).toInt().coerceIn(0, 255)
             val spaceWidth = committedPaint.measureText(" ")
             rect.set(cursorX, textCenterY - dp(9f), cursorX + spaceWidth, textCenterY + dp(9f))
@@ -154,7 +172,11 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
             val appear = progress(elapsed, CANDIDATES_AT, 160L)
             val selectProgress = progress(elapsed, SELECT_AT, 180L)
             val committedNow = elapsed >= COMMIT_AT
-            val tagText = if (!committedNow) context.getString(R.string.preview_complete_tag) else null
+            val tagText = when {
+                committedNow -> null
+                previewSpaceKey -> context.getString(R.string.preview_space_key)
+                else -> context.getString(R.string.preview_complete_tag)
+            }
             val tagPad = dp(7f)
             val tagHeight = dp(18f)
             val tagWidth = if (tagText != null) tagTextPaint.measureText(tagText) + tagPad * 2f else 0f
@@ -163,7 +185,7 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
 
             var x = padding + dp(12f)
             for ((index, word) in candidates.withIndex()) {
-                val selected = index == 0 && selectProgress > 0f && !committedNow
+                val selected = !keepTyped && index == 0 && selectProgress > 0f && !committedNow
                 val paint = if (selected) selectedCandidatePaint else candidatePaint
                 val textWidth = paint.measureText(word)
                 if (x + textWidth > rightLimit && index > 0) break
@@ -201,9 +223,15 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
         captionPaint.textSize = max(10.5f * scaledDensity, dp(10f))
         val captionBaseline = height - padding - dp(1f)
         val caption = when {
+            showNextWord && spaceAfterPunctuation -> context.getString(R.string.preview_english_next_word)
+            showNextWord -> context.getString(R.string.preview_english_no_word_space)
+            showComma && completionEnabled && spaceAuto -> context.getString(R.string.preview_english_punctuation)
+            showComma -> context.getString(R.string.preview_english_typing, ",")
             !completionEnabled -> context.getString(R.string.preview_english_direct)
             elapsed < CANDIDATES_AT -> context.getString(R.string.preview_english_typing, PREFIX)
+            previewSpaceKey && elapsed < COMMIT_AT -> context.getString(R.string.preview_english_press_space)
             elapsed < COMMIT_AT -> context.getString(R.string.preview_english_choosing, WORD)
+            keepTyped -> context.getString(R.string.preview_english_keep_raw, PREFIX)
             spaceAuto -> context.getString(R.string.preview_english_space_on)
             else -> context.getString(R.string.preview_english_space_off)
         }
@@ -234,6 +262,8 @@ class EnglishInputPreviewView(context: Context) : AnimatedPreviewView(context) {
         const val CANDIDATES_AT = 1000L
         const val SELECT_AT = 1600L
         const val COMMIT_AT = 2100L
+        const val COMMA_AT = 3400L
+        const val NEXT_WORD_AT = 4200L
         val COMPLETIONS = listOf("hello", "help", "hell", "helmet")
     }
 }

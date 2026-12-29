@@ -19,7 +19,6 @@ import com.yuyan.imemodule.callback.IKeyboardView
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.InputModeSwitcher
-import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.service.DictDecoder
@@ -27,7 +26,6 @@ import com.yuyan.imemodule.service.ImeService
 import com.yuyan.imemodule.service.InputDispatcher
 import com.yuyan.imemodule.service.UserDictCandidateDeleter
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
-import com.yuyan.imemodule.utils.StringUtils
 import splitties.dimensions.dp
 import splitties.views.bottomPadding
 import splitties.views.leftPadding
@@ -41,7 +39,6 @@ import kotlin.math.max
 class CandidateView(context: Context, private val service: ImeService) : IKeyboardView(context) {
     private var mHorizontalCutoutWidth: Int = 0
     private var mFloatCandidateBarWidth: Int = 0
-    private val appPrefs = getInstance()
     private val mChoiceNotifier = ChoiceNotifier()
     var mSkbRoot: RelativeLayout
     var mSkbCandidatesBarView: FloatCandidateBar
@@ -115,6 +112,8 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
     }
 
     override fun processKeyUp(event: KeyEvent): Boolean {
+        // 英文直输的按下事件已交给应用，抬起时不能再发送一组空格键事件。
+        if (InputModeSwitcher.isEnglish && event.keyCode == KeyEvent.KEYCODE_SPACE && !event.isCtrlPressed) return false
         InputModeSwitcher.resetCharCase()
         return if (processFunctionKeys(event)) true
         else if (InputModeSwitcher.isChinese) processInput(event)
@@ -205,7 +204,7 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
         val choice = DictDecoder.chooseDecodingCandidate(candId)
         if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
-            commitDecInfoText(choice)
+            commitDecInfoText(choice, selectedWord = true)
             resetToIdleState()
         }
     }
@@ -247,12 +246,12 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
         }
     }
 
-    private fun commitDecInfoText(resultText: String?) {
+    private fun commitDecInfoText(resultText: String?, selectedWord: Boolean = false) {
         resultText ?: return
-        service.commitText(StringUtils.converted2FlowerTypeface(resultText))
-        if (InputModeSwitcher.isEnglish){
+        if (InputModeSwitcher.isEnglish && selectedWord) service.commitEnglishCandidate(resultText)
+        else service.commitText(resultText)
+        if (InputModeSwitcher.isEnglish) {
             service.finishComposingText()
-            if(appPrefs.input.abcSpaceAuto.getValue()) service.commitText(" ")
             resetToIdleState()
         }
     }

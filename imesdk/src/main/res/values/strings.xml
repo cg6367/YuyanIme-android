@@ -19,6 +19,8 @@
     <string name="keyboard_double_input_key">双拼显示完整拼音</string>
     <string name="keyboard_flower_typeface">花漾字</string>
     <string name="keyboard_symbol_show">上划选择符号</string>
+    <string name="t9_swipe_up_digits">九宫格拼音上划输入数字</string>
+    <string name="t9_swipe_up_digits_summary">关闭后，上划数字所在的拼音键仍按普通点击处理。长按选符号和其他键盘的上划操作不受影响。</string>
     <string name="candidate_size_input_setting">候选词字体大小</string>
     <string name="candidate_size_small">小</string>
     <string name="candidate_size_smaller">偏小</string>
@@ -37,7 +39,12 @@
     <string name="EnglishInput">英文输入</string>
     <string name="engish_full_keyboard">数字行</string>
     <string name="lx17_with_left_prefix">乱序17键盘显示拼音选择</string>
-    <string name="space_auto">英文单词自动追加空格</string>
+    <string name="english_space_commit_raw">按空格保留原文并插入空格</string>
+    <string name="english_space_commit_raw_summary">保留输入的拼写和大小写。关闭后，按空格选择当前候选词。</string>
+    <string name="space_auto">选择英文候选词后自动加空格</string>
+    <string name="space_auto_summary">紧接着输入逗号、句号等标点时，会去掉自动添加的空格。手动输入的空格会保留。</string>
+    <string name="english_space_after_punctuation">英文标点后自动加空格</string>
+    <string name="english_space_after_punctuation_summary">在逗号、句号等标点后开始输入下一个英文单词时补一个空格。已手动加空格时不会重复添加。</string>
     <string name="emoji_setting">表情输入</string>
     <string name="emoji_input">候选词中显示Emoji表情</string>
     <string name="symbol_setting">符号输入</string>
@@ -352,7 +359,12 @@
     <string name="preview_english_direct">英文单词补全已关闭：按键直接上屏</string>
     <string name="preview_english_typing">输入 %1$s</string>
     <string name="preview_english_choosing">选择候选「%1$s」</string>
+    <string name="preview_english_press_space">按空格键</string>
+    <string name="preview_english_keep_raw">保留「%1$s」并插入空格</string>
     <string name="preview_english_space_on">选择候选后自动追加空格</string>
+    <string name="preview_english_punctuation">接着输入逗号，自动去掉词后的空格</string>
+    <string name="preview_english_next_word">输入下一个英文单词时自动补空格</string>
+    <string name="preview_english_no_word_space">标点后直接输入下一个单词</string>
     <string name="preview_english_space_off">选择候选后不追加空格</string>
     <string name="preview_emoji_enabled">候选栏追加 Emoji 表情</string>
     <string name="preview_emoji_disabled">仅显示文字候选，不显示 Emoji</string>

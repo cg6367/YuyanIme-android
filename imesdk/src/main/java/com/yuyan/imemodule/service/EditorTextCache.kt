@@ -4,6 +4,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 
@@ -19,6 +21,10 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
     private val handler = Handler(Looper.getMainLooper())
     private val committedText = StringBuilder()
     private var composingText = ""
+    // 选词已补的空格可被标点替换。标点后则等下个英文单词开始时才补空格。
+    private enum class PendingSpace { None, AfterCandidate, AfterPunctuation }
+    private var pendingSpace = PendingSpace.None
+    private var allowWordSpacing = false
     private val textAfterCursor = StringBuilder() // 光标后已知文本，光标回移时可以续回窗口
     private var valid = false
     private var cachedCursorPos = -1   // 缓存内容对应的光标位置
@@ -56,6 +62,14 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
         reset()
         reportedCursorPos = editorInfo?.initialSelStart ?: -1
         reportedSelEnd = editorInfo?.initialSelEnd ?: -1
+        val inputType = editorInfo?.inputType ?: InputType.TYPE_NULL
+        allowWordSpacing = inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            when (inputType and InputType.TYPE_MASK_VARIATION) {
+                InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD -> false
+                else -> true
+            }
         val initialText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             editorInfo?.getInitialTextBeforeCursor(MAX_CACHE_LENGTH, 0)
         } else null
@@ -99,6 +113,73 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
         }
         // 不属于本地编辑的变化意味着缓存已过期，校准前不能继续拿它记录删除内容。
         invalidate()
+    }
+
+    /** 单词和自动空格一次上屏。标点替换空格时合并编辑，避免宿主看到中间状态。 */
+    internal fun commitTypedText(
+        ic: InputConnection, text: String, autoSpace: Boolean = false, spaceAfterPunctuation: Boolean = false
+    ) {
+        val replaceSpace = shouldReplaceAutoSpace(text)
+        val word = if (spaceAfterPunctuation && startsNextWord(text)) " $text" else text
+        val content = if (autoSpace) "$word " else word
+        if (replaceSpace) ic.beginBatchEdit()
+        try {
+            if (replaceSpace) deleteTextBeforeCursor(1)
+            if (ic.commitText(content, 1)) {
+                onCommitText(content)
+                pendingSpace = when {
+                    !canRecordDeletion() -> PendingSpace.None
+                    autoSpace -> PendingSpace.AfterCandidate
+                    spaceAfterPunctuation && allowWordSpacing && isWordSeparator(text) -> PendingSpace.AfterPunctuation
+                    else -> PendingSpace.None
+                }
+            } else {
+                invalidate()
+            }
+        } finally {
+            if (replaceSpace) ic.endBatchEdit()
+        }
+    }
+
+    /** 空格单独提交在预编辑区之前，避免被后续的补全、选词或回删覆盖。 */
+    internal fun setComposingText(ic: InputConnection, text: CharSequence, spaceAfterPunctuation: Boolean) {
+        val insertSpace = spaceAfterPunctuation && startsNextWord(text)
+        if (insertSpace) ic.beginBatchEdit()
+        try {
+            if (insertSpace) commitTypedText(ic, " ")
+            if (ic.setComposingText(text, 1)) onSetComposingText(text) else invalidate()
+        } finally {
+            if (insertSpace) ic.endBatchEdit()
+        }
+    }
+
+    private fun startsNextWord(text: CharSequence): Boolean =
+        pendingSpace == PendingSpace.AfterPunctuation && canRecordDeletion() && text.isNotEmpty() &&
+            (text[0] in 'a'..'z' || text[0] in 'A'..'Z')
+
+    private fun isWordSeparator(text: String): Boolean {
+        if (text.isEmpty() || !text.all { it in WORD_SEPARATORS }) return false
+        // 普通聊天框里也可能在输入网址或邮箱。
+        val token = committedText.substring(committedText.indexOfLast { it.isWhitespace() } + 1)
+        return '@' !in token && "://" !in token && !token.startsWith("www.", ignoreCase = true)
+    }
+
+    private fun shouldReplaceAutoSpace(text: String): Boolean =
+        pendingSpace == PendingSpace.AfterCandidate && canRecordDeletion() && committedText.lastOrNull() == ' ' &&
+            text.isNotEmpty() && text.all { it in CLOSING_PUNCTUATION }
+
+    /** 交给宿主的按键不会经过 commitTypedText，标点本身仍由宿主输入。 */
+    internal fun beforeKeyDown(event: KeyEvent) {
+        if (pendingSpace == PendingSpace.None || KeyEvent.isModifierKey(event.keyCode)) return
+        if (!event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed &&
+            shouldReplaceAutoSpace(event.unicodeChar.toChar().toString())) {
+            deleteTextBeforeCursor(1)
+        }
+        cancelAutoSpace()
+    }
+
+    internal fun cancelAutoSpace() {
+        pendingSpace = PendingSpace.None
     }
 
     /** 提交文本，预编辑内容会被一并替换 */
@@ -152,6 +233,7 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
      * 只读本地状态，不做跨进程调用；无法记录时删除键照发，只是不进入还原记录。
      */
     fun beginKeyDelete(onDeleted: (String) -> Unit) {
+        cancelAutoSpace()
         lastKeyDeleteAt = SystemClock.uptimeMillis()
         when {
             // 长按连删时回报跟不上，超出部分不记录，回报认领不到时再作废缓存
@@ -240,6 +322,7 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
      * 输入法自身用 setSelection 改变选区：文本内容未变，只同步镜像
      */
     fun onSelectionMovedByIme(newSelStart: Int, newSelEnd: Int) {
+        cancelAutoSpace()
         reportedCursorPos = newSelStart
         reportedSelEnd = newSelEnd
         if (pendingKeyDeletes.isNotEmpty()) {
@@ -398,6 +481,7 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
     }
 
     private fun reset() {
+        cancelAutoSpace()
         committedText.setLength(0)
         composingText = ""
         textAfterCursor.setLength(0)
@@ -421,6 +505,7 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
 
     // 光标位置未知（应用未上报）时不做偏移，保持未知状态
     private fun moveCursor(offset: Int) {
+        cancelAutoSpace()
         if (cachedCursorPos < 0 || offset == 0) return
         if (pendingCursorPositions.isEmpty()) pendingCursorPositions.addLast(cachedCursorPos)
         cachedCursorPos = (cachedCursorPos + offset).coerceAtLeast(0)
@@ -429,6 +514,8 @@ class EditorTextCache(private val connection: () -> InputConnection?) {
     }
 
     companion object {
+        private const val WORD_SEPARATORS = ",.!?;:…"
+        private const val CLOSING_PUNCTUATION = ",.!?;:…)]}，。！？；：、､）】》〉」』”’"
         internal const val MAX_PENDING_KEY_DELETES = 32 // 长按连删约 20 次/秒，可容纳 1.6 秒回报延迟
         internal const val KEY_DELETE_TIMEOUT = 800L    // 删除键等待回报的超时
         internal const val KEY_DELETE_IDLE = 300L       // 删除停下多久后才允许校准

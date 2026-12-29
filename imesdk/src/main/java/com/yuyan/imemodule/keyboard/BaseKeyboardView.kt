@@ -25,6 +25,12 @@ import java.util.LinkedList
 import java.util.Queue
 import kotlin.math.abs
 
+/** 仅限制九宫格拼音键上的数字，保留长按菜单、标点和空格左右滑动。 */
+internal fun canSwipeUpSymbol(label: String, symbolsEnabled: Boolean, isPinyinT9: Boolean, t9Digits: Boolean): Boolean {
+    val isDigit = label.length == 1 && label[0] in '0'..'9'
+    return symbolsEnabled && (!isPinyinT9 || !isDigit || t9Digits)
+}
+
 /**
  * 键盘根布局
  *
@@ -193,7 +199,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 resetGestureState()
                 downKey = mCurrentKey
                 if(mCurrentKey != null){
-                    gestureConfig = GestureConfig.load()
+                    gestureConfig = GestureConfig.load(mCurrentKey!!)
                     if (mCurrentKey!!.repeatable()) {
                         val msg = mHandler!!.obtainMessage(MSG_REPEAT)
                         mHandler!!.sendMessageDelayed(msg, REPEAT_START_DELAY)
@@ -262,7 +268,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
      */
     private class GestureConfig(val symbolSlideUpRatio: Float, val keyboardSymbolEnabled: Boolean, val spaceCursorEnabled: Boolean, val spaceCursorSpeed: Float) {
         companion object {
-            fun load(): GestureConfig {
+            fun load(key: SoftKey): GestureConfig {
                 val slideUpRatio = when (ThemeManager.prefs.symbolSlideUpMod.getValue()) {
                     KeyboardSymbolSlideUpMod.SHORT -> 0.35f
                     KeyboardSymbolSlideUpMod.MEDIUM -> 0.5f
@@ -271,7 +277,10 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 val setting = AppPrefs.getInstance().keyboardSetting
                 return GestureConfig(
                     symbolSlideUpRatio = slideUpRatio,
-                    keyboardSymbolEnabled = ThemeManager.prefs.keyboardSymbol.getValue(),
+                    keyboardSymbolEnabled = canSwipeUpSymbol(
+                        key.getmKeyLabelSmall(), ThemeManager.prefs.keyboardSymbol.getValue(),
+                        InputModeSwitcher.isChineseT9, ThemeManager.prefs.t9SwipeUpDigits.getValue()
+                    ),
                     spaceCursorEnabled = setting.spaceSwipeMoveCursor.getValue(),
                     spaceCursorSpeed = setting.spaceSwipeMoveCursorSpeed.getValue().toFloat()
                 )

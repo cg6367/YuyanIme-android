@@ -104,6 +104,10 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val keyboardSymbol =
         switch(R.string.keyboard_symbol_show, "keyboard_symbol_show_enable", true)
 
+    val t9SwipeUpDigits = switch(
+        R.string.t9_swipe_up_digits, "t9_swipe_up_digits", false, R.string.t9_swipe_up_digits_summary
+    ) { keyboardSymbol.getValue() }
+
     val symbolSlideUpMod = list(
         R.string.keyboard_symbol_slide_up_mod,
         "keyboard_symbol_slide_up_mod",

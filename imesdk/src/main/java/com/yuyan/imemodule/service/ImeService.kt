@@ -211,6 +211,7 @@ class ImeService : InputMethodService() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        textCache.beforeKeyDown(event)
         if (!::mInputView.isInitialized) return super.onKeyDown(keyCode, event)
         if (!mInputView.isKeyEventForIme(keyCode, event)) return false
         if (event.repeatCount != 0 || event.isShiftPressed || event.isMetaPressed) return super.onKeyDown(keyCode, event)
@@ -343,6 +344,7 @@ class ImeService : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        textCache.cancelAutoSpace()
         if (::mInputView.isInitialized) mInputView.onWindowHidden()
         super.onWindowHidden()
         if (cursorMonitoring) {
@@ -388,10 +390,10 @@ class ImeService : InputMethodService() {
 
     fun sendDownKeyEvent(eventTime: Long, keyEventCode: Int, metaState: Int = 0) {
         withInputConnection {
-            it.sendKeyEvent(
-                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyEventCode, 0, metaState,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE)
-            )
+            val event = KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyEventCode, 0, metaState,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE)
+            textCache.beforeKeyDown(event)
+            it.sendKeyEvent(event)
         }
     }
 
@@ -408,10 +410,7 @@ class ImeService : InputMethodService() {
      * 向输入框提交预选词
      */
     fun setComposingText(text: CharSequence) {
-        withInputConnection {
-            it.setComposingText(text, 1)
-            textCache.onSetComposingText(text)
-        }
+        withInputConnection { textCache.setComposingText(it, text, spaceAfterPunctuation) }
     }
 
 
@@ -425,15 +424,19 @@ class ImeService : InputMethodService() {
         }
     }
 
-    /**
-     * 发送字符串给编辑框
-     */
-    fun commitText(text: String) {
+    /** 只对主动选中的英文单词补空格。 */
+    fun commitEnglishCandidate(word: String) {
+        val autoSpace = getInstance().input.abcSpaceAuto.getValue() &&
+                word.isNotEmpty() && !word.last().isWhitespace() && word.any { it.isLetterOrDigit() }
+        commitText(word, autoSpace)
+    }
+
+    private val spaceAfterPunctuation: Boolean
+        get() = InputModeSwitcher.isEnglish && getInstance().input.abcSpaceAfterPunctuation.getValue()
+
+    fun commitText(text: String, autoSpace: Boolean = false) {
         val content = StringUtils.converted2FlowerTypeface(text)
-        withInputConnection {
-            it.commitText(content, 1)
-            textCache.onCommitText(content)
-        }
+        withInputConnection { textCache.commitTypedText(it, content, autoSpace, spaceAfterPunctuation) }
     }
 
     /** 原样粘贴或还原已删除的内容，不执行花漾字体转换。 */

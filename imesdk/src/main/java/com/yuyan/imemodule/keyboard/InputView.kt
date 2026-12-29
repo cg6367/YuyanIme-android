@@ -72,6 +72,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private val imeTarget: TextTarget = ImeConnectionTarget(service)
     private val textTarget: TextTarget
         get() = phraseEditor.target ?: imeTarget
+    private val typedEnglish: String?
+        get() = when {
+            !InputModeSwitcher.isEnglish || DictDecoder.isAssociate -> null
+            !appPrefs.input.abcSearchEnglishCell.getValue() || !appPrefs.input.abcSpaceCommitRaw.getValue() -> null
+            else -> RimeEngine.rawComposition
+        }
     private val phraseEditor: PhraseEditorPanel
     private val mChoiceNotifier = ChoiceNotifier()
     var mSkbRoot: RelativeLayout = LayoutInflater.from(context).inflate(R.layout.sdk_skb_container, this, false) as RelativeLayout
@@ -256,9 +262,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     override fun responseLongKeyEvent(result: Pair<PopupMenuMode, String>) {
         oneHandedController.collapse()
         val (mode, value) = result
-        if (mode != PopupMenuMode.None && !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty) {
-            if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate()
-        }
+        if (mode != PopupMenuMode.None) finishPendingInput()
 
         when (mode) {
             PopupMenuMode.Text -> if (SymbolPreset.containsKey(value)) commitPairSymbol(value) else commitText(value)
@@ -290,11 +294,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val keyCode = sKey.code
         if(sKey.isUserDefKey)processUserDefKey(keyCode, sKey.keyLabel)
         else if(sKey.isUniStrKey){
-            if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty) chooseAndUpdate()
+            finishPendingInput()
             sKey.label.takeIf(String::isNotEmpty)?.let {
                 if (SymbolPreset.containsKey(it)) commitPairSymbol(it) else commitText(it)
             }
         } else if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 && sKey.keyLabel.isNotEmpty()) {
+            commitTypedEnglish()
             commitText(sKey.keyLabel)
         } else {
             val metaState = when(InputDispatcher.getCurrentRimeSchema()) {
@@ -371,6 +376,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private fun processFunctionKey(event: KeyEvent) {
         when (val keyCode = event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> {
+                if (keyCode == KeyEvent.KEYCODE_SPACE && commitTypedEnglish(addSpace = true)) return
                 if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
                     sendKeyEvent(keyCode)
                     resetToIdleState()
@@ -379,6 +385,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             KeyEvent.KEYCODE_CLEAR -> resetToIdleState()
             KeyEvent.KEYCODE_ENTER -> {
+                if (commitTypedEnglish()) return
                 if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) sendKeyEvent(keyCode)
                 else commitDecInfoText(DictDecoder.composingStrForCommit)
                 resetToIdleState()
@@ -393,15 +400,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private fun processUserDefKey(keyCode: Int, label: String) {
         if (phraseEditor.isCodeFieldFocused()) return
-        when {
-            keyCode == InputModeSwitcher.USER_KEYCODE_CURSOR_DIRECTION -> {
-                resetToIdleState()
-                return
-            }
-            !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty -> {
-                if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate()
-            }
+        if (keyCode == InputModeSwitcher.USER_KEYCODE_CURSOR_DIRECTION) {
+            resetToIdleState()
+            return
         }
+        finishPendingInput()
 
         when (keyCode) {
             InputModeSwitcher.USER_KEYCODE_SYMBOL -> {
@@ -461,13 +464,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 true
             }
             keyCode != 0 -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                finishPendingInput()
                 sendKeyEvent(keyCode)
                 resetToIdleState()
                 true
             }
             label.isNotEmpty() -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                finishPendingInput()
                 if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
                 true
             }
@@ -480,7 +483,24 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (hasSelectionAll) hasSelectionAll = false
     }
 
-    fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
+    /** 标点、切换键盘等隐式结束输入的操作也应保留输入框中显示的原文。 */
+    private fun finishPendingInput() {
+        if (DictDecoder.isAssociate || DictDecoder.isCandidatesEmpty) return
+        if (commitTypedEnglish()) return
+        if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate(explicitSelection = false)
+    }
+
+    private fun commitTypedEnglish(addSpace: Boolean = false): Boolean {
+        val text = typedEnglish ?: return false
+        if (text.isEmpty() && !addSpace) return false
+        // 一次替换预编辑区，不选词，也不触发选词后的自动空格。
+        textTarget.commit(if (addSpace) "$text " else text)
+        textTarget.finishComposing()
+        resetToIdleState()
+        return true
+    }
+
+    fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo(), explicitSelection: Boolean = true) {
         val candidate = DictDecoder.getCandidate(candId)
         if (candidate?.comment == CLIPBOARD_MARK) {
             // 键盘在休眠前显示的提示可能已过期。
@@ -495,11 +515,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
                 KeyboardManager.instance.switchKeyboard()
                 (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
-                commitDecInfoText(choice)
+                commitDecInfoText(choice, selectedWord = explicitSelection)
             } else {
                 if (!DictDecoder.isCandidatesEmpty) {
                     (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
-                    if (InputModeSwitcher.isEnglish) setComposingText(DictDecoder.composingStrForCommit)
+                    updateEnglishComposingText()
                 } else {
                     resetToIdleState()
                 }
@@ -516,9 +536,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (!DictDecoder.isCandidatesEmpty) {
             (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
         } else {
+            if (commitTypedEnglish()) return
             resetToIdleState()
         }
-        if (InputModeSwitcher.isEnglish) setComposingText(DictDecoder.composingStrForCommit)
+        updateEnglishComposingText()
     }
 
     fun updateCandidateBar() = mSkbCandidatesBarView.scheduleShowCandidates()
@@ -632,8 +653,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
 
-    private fun setComposingText(text: CharSequence) {
-        textTarget.setComposing(text)
+    private fun updateEnglishComposingText() {
+        if (InputModeSwitcher.isEnglish) {
+            textTarget.setComposing(typedEnglish ?: DictDecoder.composingStrForCommit)
+        }
     }
 
     private fun commitText(text: String) {
@@ -643,8 +666,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     /** 粘贴保留原文，包括单个左括号、换行和网址，不套用配对符号或花漾字体。 */
     fun pasteClipboard(text: String) {
         oneHandedController.collapse()
-        if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty &&
-            (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish)) chooseAndUpdate()
+        finishPendingInput()
         dismissClipboardSuggestion()
         if (textTarget.isLocalEditor) textTarget.commit(text) else service.commitLiteralText(text)
     }
@@ -664,12 +686,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     fun performEditorAction(editorAction: Int) = textTarget.performEditorAction(editorAction)
 
-    private fun commitDecInfoText(resultText: String?) {
+    private fun commitDecInfoText(resultText: String?, selectedWord: Boolean = false) {
         resultText ?: return
-        textTarget.commit(resultText)
-        if (!textTarget.isLocalEditor && InputModeSwitcher.isEnglish) {
+        val english = !textTarget.isLocalEditor && InputModeSwitcher.isEnglish
+        if (english && selectedWord) service.commitEnglishCandidate(resultText)
+        else textTarget.commit(resultText)
+        if (english) {
             textTarget.finishComposing()
-            if(appPrefs.input.abcSpaceAuto.getValue()) textTarget.commit(" ")
             resetToIdleState()
         }
     }

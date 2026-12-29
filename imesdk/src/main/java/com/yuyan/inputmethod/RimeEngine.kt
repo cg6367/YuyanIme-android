@@ -17,6 +17,8 @@ object RimeEngine {
     const val EXPRESSION_MAX_WINDOW = 4096
     var showCandidates: List<CandidateListItem> = emptyList() // 所有待展示的候选词
     var showComposition: String = "" // 候选词上方展示的拼音
+    // 英文方案不显示拼音栏，预编辑原文仍保留逐键输入的大小写。
+    val rawComposition: String get() = Rime.compositionText
     var preCommitText: String = "" // 待提交的文字
     const val MASK_CASE_LOWER = 0
     private var charCase = 0x0000

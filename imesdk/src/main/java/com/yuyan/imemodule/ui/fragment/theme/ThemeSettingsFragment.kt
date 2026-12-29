@@ -65,6 +65,12 @@ class ThemeSettingsFragment : SettingsPageFragment() {
                 title = R.string.keyboard_symbol_show,
                 pref = prefs.keyboardSymbol
             ),
+            page.switchRow(
+                title = R.string.t9_swipe_up_digits,
+                pref = prefs.t9SwipeUpDigits,
+                summary = R.string.t9_swipe_up_digits_summary,
+                enableWhen = { prefs.keyboardSymbol.getValue() }
+            ),
             page.chipsRow(
                 title = R.string.keyboard_symbol_slide_up_mod, pref = prefs.symbolSlideUpMod,
                 options = listOf(KeyboardSymbolSlideUpMod.SHORT, KeyboardSymbolSlideUpMod.MEDIUM, KeyboardSymbolSlideUpMod.LONG),
